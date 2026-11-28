@@ -64,8 +64,7 @@ export function RepoAgentChrome({
   children,
 }: RepoAgentChromeProps) {
   const [mobileTab, setMobileTab] = useState<MobileTab>("graph");
-  // Keep the under-pane mounted after the first open so close/reopen slides
-  // without remounting starters/thread state.
+  // Keep the desktop thread mounted after the first open.
   const [desktopMounted, setDesktopMounted] = useState(desktopOpen);
 
   if (desktopOpen && !desktopMounted) setDesktopMounted(true);
@@ -95,7 +94,7 @@ export function RepoAgentChrome({
   } as const;
 
   const agentAvailable = !repoPrivate;
-  const underOpen = desktopOpen && agentAvailable;
+  const agentOpen = desktopOpen && agentAvailable;
 
   const onTabListKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
@@ -111,7 +110,7 @@ export function RepoAgentChrome({
     <div
       className={styles.chrome}
       data-flush-bottom=""
-      data-agent-open={underOpen ? "true" : undefined}
+      data-agent-open={agentOpen ? "true" : undefined}
     >
       <div className={styles.desktopStage}>
         <div
@@ -121,24 +120,16 @@ export function RepoAgentChrome({
           className={
             mobileTab === "agent" ? styles.graphPaneHidden : styles.graphSurface
           }
-          onClickCapture={(event) => {
-            // While Agent is revealed from under, a click on the shifted graph
-            // closes it (antechamber settings pattern) instead of acting.
-            if (!underOpen) return;
-            event.preventDefault();
-            event.stopPropagation();
-            onDesktopOpenChange(false);
-          }}
         >
           {children}
         </div>
 
         {agentAvailable && desktopMounted ? (
           <aside
-            className={styles.agentUnder}
-            data-open={underOpen ? "true" : undefined}
-            aria-hidden={!underOpen}
-            inert={!underOpen ? true : undefined}
+            className={styles.agentPane}
+            data-open={agentOpen ? "true" : undefined}
+            aria-hidden={!agentOpen}
+            inert={!agentOpen ? true : undefined}
           >
             <AgentPanel
               layout="desktop"

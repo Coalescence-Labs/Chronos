@@ -53,7 +53,7 @@ describe("RepoAgentChrome mobile Graph | Agent tabs", () => {
     expect(source).toContain("ArrowRight");
   });
 
-  test("desktop Agent sits under the graph surface (antechamber reveal)", () => {
+  test("desktop Agent opens beside the graph", () => {
     const open = renderToStaticMarkup(
       <RepoAgentChrome
         owner="octocat"
@@ -85,15 +85,11 @@ describe("RepoAgentChrome mobile Graph | Agent tabs", () => {
     expect(closed).not.toContain("desktopFab");
   });
 
-  test("agent CSS reveals Agent from under via graph translate, not a floating dock", async () => {
+  test("desktop Agent takes width in the flex row without translating the graph", async () => {
     const css = await Bun.file("components/agent/agent.module.css").text();
-    expect(css).toContain(".agentUnder");
-    expect(css).toContain(".graphSurface");
-    expect(css).toContain("data-agent-open");
-    expect(css).toMatch(/\.chrome\[data-agent-open="true"\]\s+\.graphSurface/);
-    expect(css).not.toContain(".desktopDock");
-    expect(css).not.toContain(".desktopFab");
-    expect(css).not.toContain("agentDockIn");
+    expect(css).toMatch(/\.desktopStage\s*\{[^}]*flex-direction:\s*row/);
+    expect(css).toMatch(/\.agentPane\[data-open="true"\]\s*\{[^}]*flex-basis:\s*var\(--agent-pane-width\)/);
+    expect(css).not.toMatch(/\.graphSurface\s*\{[^}]*transform:/);
   });
 
   test("repo stage runs flush to the viewport bottom", async () => {

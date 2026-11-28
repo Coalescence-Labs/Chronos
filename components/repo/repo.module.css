@@ -17,6 +17,7 @@
 
 .repoName {
   margin: 0;
+  overflow-wrap: anywhere;
   font-size: var(--text-xl);
   font-weight: 900;
   letter-spacing: var(--tracking-tight);
