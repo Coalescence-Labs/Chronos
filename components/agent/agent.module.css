@@ -32,14 +32,15 @@
 }
 
 /* Desktop Agent fills the under-pane; the graph surface slides to reveal it. */
-.desktopPanel {
+.panelShell.desktopPanel {
   display: flex;
   flex-direction: column;
   height: 100%;
   max-height: none;
   overflow: hidden;
-  /* Runs into the viewport bottom: no bottom edge or rounding to stop short on. */
+  border-right: none;
   border-bottom: none;
+  border-top-right-radius: 0;
   border-bottom-left-radius: 0;
   border-bottom-right-radius: 0;
 }

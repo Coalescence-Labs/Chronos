@@ -82,6 +82,10 @@
   .main:has([data-flush-bottom]) {
     padding-bottom: 0;
   }
+
+  .main:has([data-agent-open="true"]) {
+    padding-right: 0;
+  }
 }
 
 /* Guest-only theme strip (signed-in users use the profile menu). Centered. */
