@@ -38,11 +38,9 @@
   height: 100%;
   max-height: none;
   overflow: hidden;
-  border-right: none;
-  border-bottom: none;
-  border-top-right-radius: 0;
-  border-bottom-left-radius: 0;
-  border-bottom-right-radius: 0;
+  border: none;
+  border-radius: 0;
+  box-shadow: none;
 }
 
 /* Stage: graph sits over Agent (antechamber settings metaphor). */
