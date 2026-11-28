@@ -649,7 +649,6 @@ export function AgentPanel({
           <p className={styles.snapshotRepo} title={`${owner}/${repo}`}>
             {owner}/{repo}
           </p>
-          {/* Always mount the facts row so focus/inspect arrival does not grow the footer. */}
           <ul
             className={styles.snapshotFacts}
             data-empty={!focusedBranch && !selectedSha ? "true" : undefined}

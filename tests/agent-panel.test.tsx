@@ -62,7 +62,7 @@ describe("Agent panel UI", () => {
     }
   });
 
-  test("composer starts compact with Chronos Ask control and reserved footer facts band", () => {
+  test("composer starts compact with Chronos Ask control and empty context marked hidden", () => {
     const html = renderToStaticMarkup(
       <AgentPanel owner="octocat" repo="Hello-World" history={SAMPLE_HISTORY} />,
     );
