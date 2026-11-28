@@ -1081,6 +1081,10 @@
     display: none !important;
   }
 
+  .graphSurface {
+    z-index: auto;
+  }
+
   .chrome[data-agent-open="true"] .graphSurface {
     transform: none;
     box-shadow: none;

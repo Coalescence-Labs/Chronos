@@ -61,7 +61,7 @@ test("pasting a public repo URL renders the branch graph", async ({ page }) => {
   await expect(page.getByRole("option")).toHaveCount(5);
   await expect(graphOf(page).locator("svg circle")).toHaveCount(5);
   await expect(page.getByText("5 commits")).toBeVisible();
-  await expect(page.getByText("main", { exact: true })).toBeVisible();
+  await expect(graphOf(page).getByRole("button", { name: "Trace main", exact: true })).toBeVisible();
 });
 
 test("invalid input fails inline without navigating", async ({ page }) => {
