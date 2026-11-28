@@ -97,4 +97,15 @@ describe("service worker privacy posture", () => {
     expect(source).toContain('process.env.NODE_ENV !== "production"');
     expect(source).not.toContain("console.");
   });
+
+  test("dev removes a leftover production worker and its caches (COA-747)", async () => {
+    const source = await Bun.file("components/pwa/ServiceWorkerRegistrar.tsx").text();
+    const devBranch = source.slice(source.indexOf('process.env.NODE_ENV !== "production"'));
+    // The dev branch bails out before register() and cleans up instead.
+    expect(devBranch.indexOf("removeDevServiceWorkers")).toBeLessThan(devBranch.indexOf('register("/sw.js")'));
+    expect(source).toContain("registration.unregister()");
+    expect(source).toMatch(/key\.startsWith\("chronos-"\)/);
+    // Reload at most once per tab so cleanup can never loop.
+    expect(source).toContain("sessionStorage.getItem(DEV_RELOAD_KEY)");
+  });
 });
