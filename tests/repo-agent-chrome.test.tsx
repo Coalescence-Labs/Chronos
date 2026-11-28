@@ -98,6 +98,9 @@ describe("RepoAgentChrome mobile Graph | Agent tabs", () => {
     expect(css).toMatch(/\.desktopStage\s*\{[^}]*flex-direction:\s*row/);
     expect(css).toMatch(/\.agentPane\[data-open="true"\]\s*\{[^}]*flex-basis:\s*var\(--agent-pane-width\)/);
     expect(css).not.toMatch(/\.graphSurface\s*\{[^}]*transform:/);
+    // The open Agent keeps a shadow edge against the graph.
+    expect(css).toMatch(/\.chrome\[data-agent-open="true"\] \.graphSurface\s*\{[^}]*box-shadow:\s*var\(--shadow-2\)/);
+    expect(css).toMatch(/\.graphSurface\s*\{[^}]*z-index:\s*1/);
   });
 
   test("repo stage runs flush to the viewport bottom", async () => {

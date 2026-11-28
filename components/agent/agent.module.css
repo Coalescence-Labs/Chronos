@@ -61,6 +61,15 @@
   display: flex;
   flex-direction: column;
   background: var(--bg);
+  /* Above the Agent pane so the open-state shadow falls across its edge. */
+  position: relative;
+  z-index: 1;
+  transition: box-shadow var(--duration-slow) var(--ease-out);
+}
+
+/* Edge between the graph and the open Agent pane. */
+.chrome[data-agent-open="true"] .graphSurface {
+  box-shadow: var(--shadow-2);
 }
 
 .graphPaneHidden {
