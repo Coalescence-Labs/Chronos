@@ -45,6 +45,45 @@ test("desktop Agent narrows the graph without moving its left edge", async ({ pa
   await expect(page.getByRole("complementary", { name: /Commit/ })).toBeVisible();
 });
 
+// The screenshot regression (COA-747) was a ~1000×510 window with Agent stacked
+// under a squeezed graph. Pin side-by-side layout at narrow desktop sizes, after
+// a round trip through another route, and with the panel closed.
+for (const viewport of [{ width: 1000, height: 510 }, { width: 720, height: 600 }]) {
+  test(`desktop Agent stays beside the graph at ${viewport.width}×${viewport.height}`, async ({ page, isMobile }) => {
+    test.skip(isMobile, "phone uses separate Graph and Agent tabs");
+    await page.setViewportSize(viewport);
+    await page.goto("/demo");
+    // Client-side round trip: brand link home, then browser Back.
+    await page.getByRole("link", { name: "Chronos", exact: true }).click();
+    await expect(page).toHaveURL(/\/$/);
+    await page.goBack();
+    await expect(page).toHaveURL(/\/demo$/);
+    const graph = page.getByRole("listbox", { name: /commit graph/i });
+    await expect(graph).toBeVisible();
+    await expect(page.locator("aside")).toHaveCount(0);
+
+    await page.getByRole("button", { name: "Open Chronos Agent" }).click();
+    const agent = page.getByRole("button", { name: "Minimize Agent" }).locator("xpath=ancestor::aside");
+    await expect(agent).toBeVisible();
+    // Let the flex-basis transition settle before measuring.
+    await expect.poll(async () => (await agent.boundingBox())!.width).toBeGreaterThan(viewport.width * 0.3);
+    const panel = (await agent.boundingBox())!;
+    const g = (await graph.boundingBox())!;
+    expect(g.x + g.width).toBeLessThanOrEqual(panel.x);
+    expect(panel.x + panel.width).toBeLessThanOrEqual(viewport.width + 1);
+    expect(panel.y + panel.height).toBeGreaterThan(viewport.height - 80);
+    const composer = (await agent.getByPlaceholder(/Ask about this graph/).boundingBox())!;
+    expect(composer.y + composer.height).toBeGreaterThan(viewport.height - 120);
+    // Only one Agent panel in the page: the mobile tab pane stays hidden.
+    await expect(page.locator("#repo-panel-agent")).toBeHidden();
+
+    await page.getByRole("button", { name: "Minimize Agent" }).click();
+    await expect(page.getByRole("button", { name: "Open Chronos Agent" })).toBeVisible();
+    await expect(agent).toBeHidden();
+    await expect.poll(async () => (await graph.boundingBox())!.width).toBeGreaterThan(viewport.width * 0.85);
+  });
+}
+
 test("commit rows honor saved metadata preferences after reload", async ({ page }) => {
   await page.goto("/demo");
   const row = page.getByRole("option").filter({ hasText: "Release v0.3.0" });

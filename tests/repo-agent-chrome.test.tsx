@@ -83,6 +83,14 @@ describe("RepoAgentChrome mobile Graph | Agent tabs", () => {
     expect(closed).not.toContain('data-agent-open="true"');
     expect(closed).not.toContain("Minimize Agent");
     expect(closed).not.toContain("desktopFab");
+    // Without its stylesheet, the inactive mobile pane must still stay hidden.
+    expect(closed).toMatch(/id="repo-panel-agent"[^>]*hidden=""/);
+  });
+
+  test("inactive Agent panes carry the hidden attribute as a no-CSS fallback", async () => {
+    const source = await Bun.file("components/agent/RepoAgentChrome.tsx").text();
+    expect(source).toContain("hidden={!agentOpen || undefined}");
+    expect(source).toContain('hidden={mobileTab !== "agent" || undefined}');
   });
 
   test("desktop Agent takes width in the flex row without translating the graph", async () => {

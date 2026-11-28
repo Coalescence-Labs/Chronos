@@ -130,6 +130,11 @@ export function RepoAgentChrome({
             data-open={agentOpen ? "true" : undefined}
             aria-hidden={!agentOpen}
             inert={!agentOpen ? true : undefined}
+            // Fallback only: .agentPane's own display rules win when the
+            // stylesheet loads (keeping the close transition). If it ever
+            // doesn't (e.g. a stale hot-reload), a closed Agent stays hidden
+            // instead of stacking under the graph.
+            hidden={!agentOpen || undefined}
           >
             <AgentPanel
               layout="desktop"
@@ -144,6 +149,7 @@ export function RepoAgentChrome({
           role="tabpanel"
           aria-labelledby="repo-tab-agent"
           className={mobileTab === "agent" ? styles.mobilePaneActive : styles.mobilePane}
+          hidden={mobileTab !== "agent" || undefined}
         >
           <AgentPanel layout="mobile" {...panelProps} />
         </div>
