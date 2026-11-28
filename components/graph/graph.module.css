@@ -382,7 +382,7 @@ button.badge:active {
 
 .zoomControls {
   position: absolute;
-  right: var(--space-3);
+  inset-inline-end: var(--graph-control-inset, var(--space-3));
   bottom: var(--space-3);
   z-index: 2;
   display: flex;

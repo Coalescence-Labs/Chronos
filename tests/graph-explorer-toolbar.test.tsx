@@ -42,7 +42,7 @@ describe("GraphExplorer header toolbar", () => {
 
   test("zoom controls sit bottom-right with no Agent-dock clearance offset", async () => {
     const css = await Bun.file("components/graph/graph.module.css").text();
-    expect(css).toMatch(/\.zoomControls\s*\{[^}]*right:\s*var\(--space-3\)/s);
+    expect(css).toMatch(/\.zoomControls\s*\{[^}]*inset-inline-end:\s*var\(--graph-control-inset, var\(--space-3\)\)/s);
     expect(css).toMatch(/\.zoomControls\s*\{[^}]*bottom:\s*var\(--space-3\)/s);
     expect(css).not.toContain("Clear the Agent desktop dock");
     expect(css).not.toMatch(/min\(400px/);

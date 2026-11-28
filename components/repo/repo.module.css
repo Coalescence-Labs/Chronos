@@ -1,4 +1,5 @@
 .screen {
+  --graph-control-inset: var(--space-3);
   flex: 1;
   min-height: 0;
   display: flex;
@@ -11,6 +12,8 @@
   flex-wrap: wrap;
   align-items: baseline;
   gap: var(--space-2) var(--space-4);
+  /* Match the zoom controls' inset from inside the graph border. */
+  padding-inline-end: calc(var(--graph-control-inset) + 1px);
 }
 
 .repoName {
