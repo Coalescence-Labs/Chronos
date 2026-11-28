@@ -24,6 +24,39 @@ test("the demo repo renders and inspects without any network", async ({ page, is
   expect(apiCalls).toBe(0);
 });
 
+test("desktop Agent narrows the graph without moving its left edge", async ({ page, isMobile }) => {
+  test.skip(isMobile, "phone uses separate Graph and Agent tabs");
+  await page.goto("/demo");
+  const graph = page.getByRole("listbox", { name: /commit graph/i });
+  const repoName = page.getByRole("heading", { level: 1 });
+  const before = (await graph.boundingBox())!;
+  const titleBefore = (await repoName.boundingBox())!;
+  await page.getByRole("button", { name: "Open Chronos Agent" }).click();
+  const agent = page.getByRole("button", { name: "Minimize Agent" }).locator("xpath=ancestor::aside");
+  await expect(agent).toBeVisible();
+  const panel = (await agent.boundingBox())!;
+  const after = (await graph.boundingBox())!;
+  expect(after.x).toBeCloseTo(before.x, 0);
+  expect((await repoName.boundingBox())!.x).toBeCloseTo(titleBefore.x, 0);
+  expect(after.width).toBeLessThan(before.width);
+  expect(after.x + after.width).toBeLessThan(panel.x);
+  expect(panel.y).toBeLessThan(after.y);
+  await page.getByText("Release v0.3.0", { exact: true }).click();
+  await expect(page.getByRole("complementary", { name: /Commit/ })).toBeVisible();
+});
+
+test("commit rows honor saved metadata preferences after reload", async ({ page }) => {
+  await page.goto("/demo");
+  const row = page.getByRole("option").filter({ hasText: "Release v0.3.0" });
+  const metadata = row.getByTitle("Drag into Agent for context");
+  await expect(metadata).toHaveCount(1);
+
+  await page.evaluate(() => localStorage.setItem("chronos-commit-columns", "date"));
+  await page.reload();
+  await expect(metadata).toHaveCount(2);
+  await expect(metadata.last()).toHaveText(/^\d{4}-\d{2}-\d{2}$/);
+});
+
 test("scrolling past a tip pins its badge; clicking it jumps back", async ({ page }) => {
   await page.goto("/demo");
   const graph = page.getByRole("listbox", { name: /commit graph/i });

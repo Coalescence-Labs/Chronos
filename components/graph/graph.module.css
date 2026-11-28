@@ -167,6 +167,9 @@
 
 .meta {
   flex-shrink: 0;
+  max-width: 50%;
+  overflow: hidden;
+  text-overflow: ellipsis;
   font-family: var(--font-mono);
   font-size: var(--text-xs);
   color: var(--fg-subtle);
@@ -180,15 +183,6 @@
   border-radius: var(--radius-full);
   font-size: var(--text-xs);
   color: var(--fg-muted);
-}
-
-/* The message is the load-bearing text — on phones the whole meta column
-   (hash · author · date) yields to it; the hash is one tap away in the
-   commit view. */
-@media (max-width: 699px) {
-  .meta {
-    display: none;
-  }
 }
 
 /* Ref badges hang off the right side of their node, inside the graph area,

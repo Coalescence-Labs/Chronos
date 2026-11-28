@@ -17,6 +17,7 @@ import { Surface } from "@/components/ui/Surface";
 import { isAuthConfigured } from "@/lib/auth";
 import { profileDisplayName, profileInitial } from "@/lib/auth/profile-label";
 import { toPublicUser } from "@/lib/auth/session";
+import { CommitColumnPreferences } from "./CommitColumnPreferences";
 import styles from "./account.module.css";
 
 export const metadata: Metadata = {
@@ -128,6 +129,15 @@ export default async function AccountPage({
             </p>
           )}
           <AccountSignOutButton />
+        </Surface>
+      </section>
+
+      <section className={styles.connections} aria-labelledby="preferences-heading">
+        <h2 id="preferences-heading" className={styles.eyebrow}>
+          Preferences
+        </h2>
+        <Surface level={1}>
+          <CommitColumnPreferences />
         </Surface>
       </section>
 

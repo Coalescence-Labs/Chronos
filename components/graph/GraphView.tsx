@@ -10,6 +10,7 @@ import {
 } from "react";
 import { setAgentContextDragData } from "@/lib/agent/chat-context";
 import { track } from "@/lib/analytics";
+import { useCommitColumns } from "@/lib/commit-column-preferences";
 import {
   ACTIVE_BRANCH_RAIL_CAP,
   attributeBranches,
@@ -117,6 +118,11 @@ export function GraphView({
   defaultBranch,
   showActiveBranchRail = true,
 }: GraphViewProps) {
+  const columns = useCommitColumns();
+  const showHash = columns.includes("hash");
+  const showAuthor = columns.includes("author");
+  const showDate = columns.includes("date");
+  const showMetadata = showHash || showAuthor || showDate;
   const viewportRef = useRef<HTMLDivElement>(null);
   const zoomRef = useRef(1);
   const pendingScrollTop = useRef<number | null>(null);
@@ -791,27 +797,28 @@ export function GraphView({
                 >
                   {commit?.message}
                 </span>
-                <span
-                  className={`${styles.meta} ${styles.agentDrag}`}
-                  draggable
-                  title="Drag into Agent for context"
-                  onDragStart={(event) => {
-                    event.stopPropagation();
-                    if (!commit) return;
-                    setAgentContextDragData(event.dataTransfer, {
-                      kind: "commit",
-                      sha: placed.sha,
-                      label: placed.sha.slice(0, 7),
-                      message: commit.message.split("\n")[0]?.slice(0, 200),
-                    });
-                  }}
-                >
-                  {placed.sha.slice(0, 7)}
-                  <span className={styles.byline}>
-                    {" "}
-                    · {commit?.author} · {commit?.date.slice(0, 10)}
+                {showMetadata && commit && (
+                  <span
+                    className={`${styles.meta} ${styles.agentDrag}`}
+                    draggable
+                    title="Drag into Agent for context"
+                    onDragStart={(event) => {
+                      event.stopPropagation();
+                      setAgentContextDragData(event.dataTransfer, {
+                        kind: "commit",
+                        sha: placed.sha,
+                        label: placed.sha.slice(0, 7),
+                        message: commit.message.split("\n")[0]?.slice(0, 200),
+                      });
+                    }}
+                  >
+                    {[
+                      showHash && placed.sha.slice(0, 7),
+                      showAuthor && commit.author,
+                      showDate && commit.date.slice(0, 10),
+                    ].filter(Boolean).join(" · ")}
                   </span>
-                </span>
+                )}
               </div>
             );
           })}

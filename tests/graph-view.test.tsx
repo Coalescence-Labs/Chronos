@@ -60,12 +60,12 @@ describe("GraphView accessibility", () => {
     expect(html).toContain('id="gv-f" role="option" aria-selected="true"');
   });
 
-  test("the SVG is decorative; rows carry the accessible text", () => {
+  test("the SVG is decorative and rows show the message with metadata hidden by default", () => {
     const html = render(history);
     expect(html).toMatch(/<svg[^>]*aria-hidden="true"/);
     expect(html).toContain("change m");
-    expect(html).toContain("ada");
-    expect(html).toContain("2026-06-01");
+    expect(html).not.toContain(">ada<");
+    expect(html).not.toContain("2026-06-01");
   });
 
   test("zoom controls are labelled buttons", () => {
