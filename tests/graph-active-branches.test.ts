@@ -1,9 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import {
-  ACTIVE_BRANCH_RAIL_CAP,
   layoutGraph,
   listActiveBranches,
-  shouldShowActiveBranchRail,
 } from "@/lib/graph";
 import type { RepoHistory } from "@/lib/graph";
 import { commit } from "./fixtures/history";
@@ -78,33 +76,5 @@ describe("listActiveBranches", () => {
     };
     const layout = layoutGraph(history);
     expect(listActiveBranches(history, layout).map((b) => b.name)).toEqual(["main"]);
-  });
-
-  test("rail shows only when the active set is within the cap", () => {
-    expect(shouldShowActiveBranchRail([])).toBe(false);
-    expect(
-      shouldShowActiveBranchRail(
-        Array.from({ length: ACTIVE_BRANCH_RAIL_CAP }, (_, i) => ({
-          name: `b${i}`,
-          tipSha: `s${i}`,
-          tipRow: i,
-          lane: 0,
-          kind: "open" as const,
-          priority: 2,
-        })),
-      ),
-    ).toBe(true);
-    expect(
-      shouldShowActiveBranchRail(
-        Array.from({ length: ACTIVE_BRANCH_RAIL_CAP + 1 }, (_, i) => ({
-          name: `b${i}`,
-          tipSha: `s${i}`,
-          tipRow: i,
-          lane: 0,
-          kind: "open" as const,
-          priority: 2,
-        })),
-      ),
-    ).toBe(false);
   });
 });

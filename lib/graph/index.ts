@@ -21,7 +21,6 @@ export type { StapleRole } from "./branch-roles";
 export {
   ACTIVE_BRANCH_RAIL_CAP,
   listActiveBranches,
-  shouldShowActiveBranchRail,
 } from "./active-branches";
 export type { ActiveBranch, ActiveBranchKind } from "./active-branches";
 export { applyGlance, canApplyGlance, resolveDefaultBranch } from "./glance";

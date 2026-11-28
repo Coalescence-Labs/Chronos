@@ -11,11 +11,11 @@ import {
 import { setAgentContextDragData } from "@/lib/agent/chat-context";
 import { track } from "@/lib/analytics";
 import {
+  ACTIVE_BRANCH_RAIL_CAP,
   attributeBranches,
   listActiveBranches,
   packShelves,
   pinnedLines,
-  shouldShowActiveBranchRail,
   stapleRole,
 } from "@/lib/graph";
 import type { Capsule, EdgeKind, GraphLayout, RepoHistory } from "@/lib/graph";
@@ -144,8 +144,8 @@ export function GraphView({
     [history, layout, defaultBranch],
   );
   const railBranches =
-    showActiveBranchRail && shouldShowActiveBranchRail(activeBranches)
-      ? activeBranches
+    showActiveBranchRail
+      ? activeBranches.slice(0, ACTIVE_BRANCH_RAIL_CAP)
       : [];
 
   const labelsBySha = useMemo(() => {
@@ -505,6 +505,7 @@ export function GraphView({
       {railBranches.length > 0 ? (
         <ActiveBranchRail
           branches={railBranches}
+          totalCount={activeBranches.length}
           tracedTip={tracedTip}
           onActivate={(branch) => {
             onSelect?.(branch.tipSha);

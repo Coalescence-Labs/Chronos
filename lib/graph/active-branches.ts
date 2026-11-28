@@ -15,7 +15,7 @@ import type { CommitNode, RepoHistory } from "./types";
  * name. Pure — no DOM, no network.
  */
 
-/** Show the full rail when the active set fits; beyond this, tip labels only. */
+/** Maximum number of ranked branches shown in the rail. */
 export const ACTIVE_BRANCH_RAIL_CAP = 25;
 
 export type ActiveBranchKind = "default" | "staging" | "open";
@@ -93,9 +93,4 @@ export function listActiveBranches(
     if (a.tipRow !== b.tipRow) return a.tipRow - b.tipRow;
     return a.name.localeCompare(b.name);
   });
-}
-
-/** True when the catalog fits the rail budget (owner: ~≤25). */
-export function shouldShowActiveBranchRail(branches: readonly ActiveBranch[]): boolean {
-  return branches.length > 0 && branches.length <= ACTIVE_BRANCH_RAIL_CAP;
 }

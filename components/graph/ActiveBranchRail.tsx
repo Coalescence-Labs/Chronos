@@ -12,6 +12,7 @@ import styles from "./graph.module.css";
 
 export interface ActiveBranchRailProps {
   branches: readonly ActiveBranch[];
+  totalCount: number;
   tracedTip?: string | null;
   onActivate: (branch: ActiveBranch) => void;
 }
@@ -23,6 +24,7 @@ function branchRole(branch: ActiveBranch): "main" | "develop" | undefined {
 
 export function ActiveBranchRail({
   branches,
+  totalCount,
   tracedTip = null,
   onActivate,
 }: ActiveBranchRailProps) {
@@ -32,7 +34,9 @@ export function ActiveBranchRail({
     <div className={styles.branchRail} aria-label="Active branches">
       <p className={styles.branchRailLabel}>
         Active
-        <span className={styles.branchRailCount}>{branches.length}</span>
+        <span className={styles.branchRailCount}>
+          {branches.length < totalCount ? `${branches.length} of ${totalCount}` : totalCount}
+        </span>
       </p>
       <ul className={styles.branchRailList}>
         {branches.map((branch) => {
