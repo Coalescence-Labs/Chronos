@@ -10,11 +10,10 @@ test("the demo repo renders and inspects without any network", async ({ page, is
   });
 
   await page.goto("/demo");
-  const graph = page.getByRole("listbox", { name: /commit graph/i });
+  const graph = page.getByRole("listbox", { name: "Commit graph, 40 commits" });
   await expect(graph).toBeVisible();
-  expect(await page.getByRole("option").count()).toBeGreaterThan(20);
-  await expect(page.getByText("main", { exact: true })).toBeVisible();
-  await expect(page.getByText("develop", { exact: true })).toBeVisible();
+  await expect(graph.getByRole("button", { name: "Trace main", exact: true })).toBeVisible();
+  await expect(graph.getByRole("button", { name: "Trace develop", exact: true })).toBeVisible();
 
   // The message/hash side of a row opens the commit view (the graph side traces).
   const message = page.getByText("Release v0.3.0", { exact: true });

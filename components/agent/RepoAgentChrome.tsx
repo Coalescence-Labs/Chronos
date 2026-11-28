@@ -68,9 +68,7 @@ export function RepoAgentChrome({
   // without remounting starters/thread state.
   const [desktopMounted, setDesktopMounted] = useState(desktopOpen);
 
-  useEffect(() => {
-    if (desktopOpen) setDesktopMounted(true);
-  }, [desktopOpen]);
+  if (desktopOpen && !desktopMounted) setDesktopMounted(true);
 
   useEffect(() => {
     if (!desktopOpen) return;
