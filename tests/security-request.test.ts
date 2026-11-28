@@ -51,4 +51,16 @@ describe("script policy", () => {
     expect(script).not.toContain("'unsafe-inline'"); expect(script).not.toContain("'unsafe-eval'");
     expect(policy).toContain("frame-ancestors 'none'"); expect(policy).toContain("object-src 'none'");
   });
+  test("production upgrades insecure requests unless CSP_UPGRADE_INSECURE=false", () => {
+    const previous = process.env.CSP_UPGRADE_INSECURE;
+    try {
+      delete process.env.CSP_UPGRADE_INSECURE;
+      expect(contentSecurityPolicy("n")).toContain("upgrade-insecure-requests");
+      process.env.CSP_UPGRADE_INSECURE = "false";
+      expect(contentSecurityPolicy("n")).not.toContain("upgrade-insecure-requests");
+    } finally {
+      if (previous === undefined) delete process.env.CSP_UPGRADE_INSECURE;
+      else process.env.CSP_UPGRADE_INSECURE = previous;
+    }
+  });
 });
