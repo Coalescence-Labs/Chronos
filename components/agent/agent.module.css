@@ -20,8 +20,15 @@
   user-select: none;
 }
 
-.panelShellMobile {
+/* Phone Agent tab: the same flush pane as desktop — page background, rules
+   that run edge to edge, no card chrome. */
+.panelShell.panelShellMobile {
   min-height: 0;
+  border: none;
+  border-radius: 0;
+  box-shadow: none;
+  background: var(--bg);
+  background-image: none;
 }
 
 .mobileShell {
@@ -106,8 +113,7 @@
   flex-direction: column;
   flex: 1;
   min-height: 0;
-  /* Tab bar sits below; keep Agent content clear of the segmented control. */
-  padding: var(--space-2) var(--space-3) var(--space-2);
+  padding: 0;
 }
 
 .desktopHeader,
@@ -1079,15 +1085,6 @@
 @media (max-width: 700px) {
   .tabBar {
     display: flex;
-  }
-
-  .thread,
-  .footer {
-    padding-inline: var(--space-3);
-  }
-
-  .mobileHeader {
-    padding: var(--space-3) var(--space-4) var(--space-2);
   }
 }
 

@@ -285,6 +285,23 @@ test("Agent input stays put when context pills appear (COA-811)", async ({ page,
   }
 });
 
+test("phone Agent tab is a flush pane on the page gutter, like desktop", async ({ page, isMobile }) => {
+  test.skip(!isMobile, "phone Graph | Agent tabs");
+  await page.goto("/demo");
+  await page.getByRole("tab", { name: "Agent" }).click();
+  const pane = page.locator("#repo-panel-agent");
+  await expect(pane).toBeVisible();
+  const box = (await pane.boundingBox())!;
+  const viewport = page.viewportSize()!;
+  // Edge to edge, no inset card.
+  expect(box.x).toBeCloseTo(0, 0);
+  expect(box.x + box.width).toBeCloseTo(viewport.width, 0);
+  // Content shares the brand's gutter.
+  const brand = (await page.getByRole("link", { name: "Chronos", exact: true }).boundingBox())!;
+  const input = (await pane.getByPlaceholder(/Ask about this graph/).boundingBox())!;
+  expect(input.x).toBeCloseTo(brand.x, 0);
+});
+
 test("commit rows honor saved metadata preferences after reload", async ({ page }) => {
   await page.goto("/demo");
   const row = page.getByRole("option").filter({ hasText: "Release v0.3.0" });

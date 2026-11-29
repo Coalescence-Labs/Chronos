@@ -114,6 +114,15 @@
   margin-inline: auto;
 }
 
+/* Phone Agent tab runs edge to edge like the desktop pane; its own
+   --space-5 padding keeps content on the page gutter. */
+@media (max-width: 700px) {
+  .main:has([data-mobile-tab="agent"]) {
+    padding-left: 0;
+    padding-right: 0;
+  }
+}
+
 /* Phones: drop the full-bleed glass strip — just the control + safe-area. */
 @media (max-width: 699px) {
   .shellFooter {

@@ -111,6 +111,7 @@ export function RepoAgentChrome({
       className={styles.chrome}
       data-flush-bottom=""
       data-agent-open={agentOpen ? "true" : undefined}
+      data-mobile-tab={mobileTab}
     >
       <div className={styles.desktopStage}>
         <div
