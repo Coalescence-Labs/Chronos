@@ -201,6 +201,26 @@ describe("rail styles", () => {
     expect(css).toMatch(/animation-delay:\s*calc\(min\(var\(--i, 0\), 12\)/);
   });
 
+  test("the clipped strip leaves room for the traced ring without moving chips", async () => {
+    const css = await Bun.file("components/graph/graph.module.css").text();
+    expect(css).toMatch(/\.branchRailList\s*\{[^}]*padding:\s*var\(--space-1\)/);
+    expect(css).toMatch(/\.branchRailList\s*\{[^}]*margin:\s*calc\(var\(--space-1\) \* -1\)/);
+  });
+
+  test("compact controls share one press token", async () => {
+    const globals = await Bun.file("app/globals.css").text();
+    expect(globals).toMatch(/--press-scale:\s*0\.94/);
+    const graph = await Bun.file("components/graph/graph.module.css").text();
+    const repo = await Bun.file("components/repo/repo.module.css").text();
+    for (const selector of ["\\.zoomButton:active", "\\.branchRailMore:active"]) {
+      expect(graph).toMatch(new RegExp(`${selector}\\s*\\{[^}]*scale\\(var\\(--press-scale\\)\\)`));
+    }
+    for (const control of ["agentToggle", "glanceToggle", "refreshButton"]) {
+      expect(repo).toContain(`.${control}:active:not(:disabled)`);
+    }
+    expect(repo).toMatch(/:active:not\(:disabled\)\s*\{[^}]*scale\(var\(--press-scale\)\)/);
+  });
+
   test("grab cursor only while Agent is open to receive a drag", async () => {
     const css = await Bun.file("components/graph/graph.module.css").text();
     expect(css).not.toMatch(/^\.agentDrag\s*\{[^}]*cursor:\s*grab/m);

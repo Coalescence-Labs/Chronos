@@ -85,6 +85,7 @@
   letter-spacing: var(--tracking-tight);
   cursor: pointer;
   transition:
+    transform var(--duration-fast) var(--ease-spring),
     background-color var(--duration-fast) var(--ease-out),
     border-color var(--duration-fast) var(--ease-out),
     color var(--duration-fast) var(--ease-out),
@@ -150,6 +151,7 @@
   color: var(--fg-muted);
   cursor: pointer;
   transition:
+    transform var(--duration-fast) var(--ease-spring),
     background var(--duration-fast) var(--ease-out),
     color var(--duration-fast) var(--ease-out);
 }
@@ -193,6 +195,7 @@
   cursor: pointer;
   /* Calm ease-in-out; --duration-base (240ms). Globals zero this under reduced-motion. */
   transition:
+    transform var(--duration-fast) var(--ease-spring),
     background-color var(--duration-base) ease-in-out,
     background-image var(--duration-base) ease-in-out,
     border-color var(--duration-base) ease-in-out,
@@ -284,4 +287,21 @@
 .mono {
   font-family: var(--font-mono);
   font-size: var(--text-xs);
+}
+
+/* Press feedback (same as the rail's "+N more"): a quick dip with an accent
+   tint that springs back on release. Disabled controls don't react. */
+.agentToggle:active:not(:disabled),
+.glanceToggle:active:not(:disabled),
+.refreshButton:active:not(:disabled) {
+  transform: scale(var(--press-scale));
+  background-color: color-mix(in srgb, var(--accent) 18%, var(--bg-elevated));
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .agentToggle:active,
+  .glanceToggle:active,
+  .refreshButton:active {
+    transform: none;
+  }
 }

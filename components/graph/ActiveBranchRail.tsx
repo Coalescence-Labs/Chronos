@@ -98,7 +98,8 @@ export function ActiveBranchRail({ branches, tracedTip = null, onActivate }: Act
     const gap = parseFloat(getComputedStyle(railRef.current ?? strip).columnGap) || 0;
     // A hidden control measures 0; keep the last real width.
     if (moreRef.current?.offsetWidth) moreWidth.current = moreRef.current.offsetWidth;
-    const stripWidth = strip.clientWidth;
+    // Chips must end before the strip's right padding (ring room).
+    const stripWidth = strip.clientWidth - (parseFloat(getComputedStyle(strip).paddingRight) || 0);
     const truncated = strip.dataset.truncated === "true";
     setFit((prev) => {
       const next = fitRail(ends, stripWidth, moreWidth.current, gap, Boolean(prev?.more), truncated);

@@ -381,12 +381,17 @@ button.badge {
 }
 
 /* Clipped strip: chips past its edge are concealed, never half-shown.
-   position: relative makes chip offsets measurable from the strip's edge. */
+   position: relative makes chip offsets measurable from the strip's edge.
+   The --space-1 padding is room for the traced ring (drawn outside the
+   chip) so the clip can't cut it; the matching negative margin keeps chips
+   exactly where they'd sit without it. */
 .branchRailList {
   position: relative;
   flex: 1;
   min-width: 0;
   overflow: hidden;
+  padding: var(--space-1);
+  margin: calc(var(--space-1) * -1);
 }
 
 .branchRailDivider {
@@ -432,12 +437,13 @@ button.badge {
 
 /* Press feedback: a quick dip that springs back on release. */
 .branchRailMore:active {
-  transform: scale(0.94);
+  transform: scale(var(--press-scale));
   background-color: color-mix(in srgb, var(--accent) 18%, var(--bg-raised));
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .branchRailMore:active {
+  .branchRailMore:active,
+  .zoomButton:active {
     transform: none;
   }
 }
@@ -674,8 +680,15 @@ button.badge {
   font-size: var(--text-lg);
   cursor: pointer;
   transition:
+    transform var(--duration-fast) var(--ease-spring),
     background var(--duration-fast) var(--ease-out),
     color var(--duration-fast) var(--ease-out);
+}
+
+.zoomButton:active {
+  transform: scale(var(--press-scale));
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
+  color: var(--fg);
 }
 
 .zoomButton:hover {
