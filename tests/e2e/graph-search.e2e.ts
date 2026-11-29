@@ -55,4 +55,10 @@ test("search shares the docked panel with Branches on laptops", async ({ page, i
   await expect(panel.getByRole("combobox")).toBeFocused();
   await search.click();
   await expect(panel).toBeHidden();
+  // Collapsing keeps the panel's own title rather than flipping to "Commit".
+  const collapsed = page.locator('[role="complementary"][data-open="false"] h2');
+  await expect(collapsed).toHaveText("Search history");
+  await page.getByRole("button", { name: "Branches", exact: true }).click();
+  await page.getByRole("button", { name: "Close branches" }).click();
+  await expect(collapsed).toHaveText("Branches");
 });
