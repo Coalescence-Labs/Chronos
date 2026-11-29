@@ -518,9 +518,17 @@ export function GraphView({
         <ActiveBranchRail
           branches={railBranches}
           tracedTip={tracedTip}
-          onActivate={(branch) => {
+          onActivate={(branch, mode) => {
+            // Clicking the traced chip clears it: drop the trace (and its tip
+            // selection, if that's what's open) without reopening the commit
+            // view. The finder always reveals instead.
+            if (mode === "toggle" && tracedTip === branch.tipSha) {
+              setTracedTip(null);
+              if (selectedSha === branch.tipSha) onSelect?.(null);
+              return;
+            }
             onSelect?.(branch.tipSha);
-            toggleTrace(branch.tipSha);
+            setTracedTip(branch.tipSha);
             scrollToRow(branch.tipRow);
           }}
         />

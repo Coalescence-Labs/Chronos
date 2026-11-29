@@ -207,6 +207,42 @@ test("the branch finder centres over a docked commit inspector (COA-811)", async
   expect(leftInset).toBeGreaterThan(0);
 });
 
+test("clearing a traced branch chip never opens the commit view (COA-811)", async ({ page }) => {
+  await page.goto("/demo");
+  const rail = page.getByRole("group", { name: "Active branches" });
+  const chip = rail.getByRole("button", { name: "develop", exact: true });
+  // Attribute locator: role queries skip the closed (aria-hidden) inspector.
+  const inspector = page.locator('[role="complementary"][aria-label^="Commit"]');
+
+  // First click: trace + reveal the tip (commit view opens).
+  await chip.click();
+  await expect(chip).toHaveAttribute("aria-pressed", "true");
+  await expect(inspector).toHaveAttribute("aria-hidden", "false");
+
+  // Close the commit view, then clear the trace: it must stay closed.
+  await page.getByRole("button", { name: "Close inspector" }).click();
+  await expect(inspector).toHaveAttribute("aria-hidden", "true");
+  await chip.click();
+  await expect(chip).toHaveAttribute("aria-pressed", "false");
+  await expect(inspector).toHaveAttribute("aria-hidden", "true");
+
+  // Trace again (opens on the tip), then clear: both trace and view close.
+  await chip.click();
+  await expect(inspector).toHaveAttribute("aria-hidden", "false");
+  await chip.click();
+  await expect(chip).toHaveAttribute("aria-pressed", "false");
+  await expect(inspector).toHaveAttribute("aria-hidden", "true");
+
+  // The finder always reveals: picking the traced branch keeps it traced.
+  await chip.click();
+  await page.locator("h1").click();
+  await page.keyboard.press("/");
+  await page.getByRole("combobox").fill("develop");
+  await page.keyboard.press("Enter");
+  await expect(chip).toHaveAttribute("aria-pressed", "true");
+  await expect(inspector).toHaveAttribute("aria-hidden", "false");
+});
+
 test("commit rows honor saved metadata preferences after reload", async ({ page }) => {
   await page.goto("/demo");
   const row = page.getByRole("option").filter({ hasText: "Release v0.3.0" });

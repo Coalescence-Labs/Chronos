@@ -113,8 +113,20 @@
   --duration-slow: 420ms;
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
   --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
-  /* Press feedback for compact controls: a quick dip that springs back. */
-  --press-scale: 0.94;
+  /* Press feedback (COA-811). Asymmetric like a physical button: a fast,
+     stiff press-in with no overshoot, then a slower damped-spring release.
+     Scale is per size so every control gives way by about the same few
+     pixels: ~0.97 for wide pills, ~0.92 for small round icon buttons. */
+  --press-scale: 0.97;
+  --press-scale-compact: 0.92;
+  --duration-press: 80ms;
+  --ease-press: cubic-bezier(0.2, 0, 0, 1);
+  --duration-release: 450ms;
+  /* Underdamped spring (zeta 0.5): settles with a single soft overshoot. */
+  --ease-release: linear(0, 0.037, 0.133, 0.267, 0.419, 0.574, 0.721, 0.851, 0.96, 1.044, 1.104, 1.142, 1.16, 1.162, 1.153, 1.135, 1.112, 1.086, 1.061, 1.038, 1.018, 1.002, 1);
+  /* A pressed surface reads as shade, not colour. */
+  --press-shade: color-mix(in srgb, var(--fg) 7%, transparent);
+  --press-inset: inset 0 1px 2px color-mix(in srgb, #000 18%, transparent);
 
   /* ---- interaction ---- */
   --touch-target: 44px;
@@ -129,6 +141,8 @@
  * tests/theme.test.ts).
  */
 [data-theme="light"] {
+  /* Pressed controls: a lighter inner shadow on light surfaces. */
+  --press-inset: inset 0 1px 2px color-mix(in srgb, #000 9%, transparent);
   color-scheme: light;
 
   /*
@@ -256,4 +270,34 @@ body::before {
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
   }
+}
+
+/* Browsers without linear(): fall back to the cubic spring for releases. */
+@supports not (transition-timing-function: linear(0, 1)) {
+  :root {
+    --ease-release: var(--ease-spring);
+  }
+}
+
+/* Control chrome isn't content: Ctrl/⌘+A and drag-selection skip buttons,
+   tabs, icons and images (Glance, Refresh, zoom, avatar…). Text that is
+   content opts back in where it lives (e.g. Agent answers, the SHA value). */
+button,
+[role="button"],
+[role="tab"],
+img,
+svg {
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+img {
+  -webkit-user-drag: none;
+}
+
+/* Tap feedback comes from each control's press state, not the grey flash. */
+button,
+[role="button"],
+a {
+  -webkit-tap-highlight-color: transparent;
 }

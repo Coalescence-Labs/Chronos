@@ -430,15 +430,22 @@ button.badge {
   white-space: nowrap;
   cursor: pointer;
   transition:
-    transform var(--duration-fast) var(--ease-spring),
+    transform var(--duration-release) var(--ease-release),
+    box-shadow var(--duration-fast) var(--ease-out),
     background-color var(--duration-fast) var(--ease-out),
     border-color var(--duration-fast) var(--ease-out);
 }
 
-/* Press feedback: a quick dip that springs back on release. */
+/* Press: fast stiff press-in with shade; the resting transition springs it
+   back. A short chip, so the compact scale gives a visible few pixels. */
 .branchRailMore:active {
-  transform: scale(var(--press-scale));
-  background-color: color-mix(in srgb, var(--accent) 18%, var(--bg-raised));
+  transform: scale(var(--press-scale-compact));
+  box-shadow: var(--press-inset), inset 0 0 0 999px var(--press-shade);
+  transition:
+    transform var(--duration-press) var(--ease-press),
+    box-shadow var(--duration-press) var(--ease-press),
+    background-color var(--duration-fast) var(--ease-out),
+    border-color var(--duration-fast) var(--ease-out);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -680,15 +687,20 @@ button.badge {
   font-size: var(--text-lg);
   cursor: pointer;
   transition:
-    transform var(--duration-fast) var(--ease-spring),
+    transform var(--duration-release) var(--ease-release),
     background var(--duration-fast) var(--ease-out),
     color var(--duration-fast) var(--ease-out);
 }
 
+/* Press: fast stiff press-in; the resting transition springs it back. */
 .zoomButton:active {
-  transform: scale(var(--press-scale));
-  background: color-mix(in srgb, var(--accent) 18%, transparent);
+  transform: scale(var(--press-scale-compact));
+  background: var(--press-shade);
   color: var(--fg);
+  transition:
+    transform var(--duration-press) var(--ease-press),
+    background var(--duration-press) var(--ease-press),
+    color var(--duration-fast) var(--ease-out);
 }
 
 .zoomButton:hover {

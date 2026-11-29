@@ -85,7 +85,7 @@
   letter-spacing: var(--tracking-tight);
   cursor: pointer;
   transition:
-    transform var(--duration-fast) var(--ease-spring),
+    transform var(--duration-release) var(--ease-release),
     background-color var(--duration-fast) var(--ease-out),
     border-color var(--duration-fast) var(--ease-out),
     color var(--duration-fast) var(--ease-out),
@@ -151,7 +151,8 @@
   color: var(--fg-muted);
   cursor: pointer;
   transition:
-    transform var(--duration-fast) var(--ease-spring),
+    transform var(--duration-release) var(--ease-release),
+    box-shadow var(--duration-fast) var(--ease-out),
     background var(--duration-fast) var(--ease-out),
     color var(--duration-fast) var(--ease-out);
 }
@@ -195,7 +196,7 @@
   cursor: pointer;
   /* Calm ease-in-out; --duration-base (240ms). Globals zero this under reduced-motion. */
   transition:
-    transform var(--duration-fast) var(--ease-spring),
+    transform var(--duration-release) var(--ease-release),
     background-color var(--duration-base) ease-in-out,
     background-image var(--duration-base) ease-in-out,
     border-color var(--duration-base) ease-in-out,
@@ -289,13 +290,26 @@
   font-size: var(--text-xs);
 }
 
-/* Press feedback (same as the rail's "+N more"): a quick dip with an accent
-   tint that springs back on release. Disabled controls don't react. */
+/* Press feedback (tokens in globals.css): the release spring lives on each
+   control's resting transition; while held, a fast stiff press-in. Shade
+   and an inner shadow read as a surface giving way, not a colour flash.
+   Disabled controls don't react. */
 .agentToggle:active:not(:disabled),
 .glanceToggle:active:not(:disabled),
 .refreshButton:active:not(:disabled) {
   transform: scale(var(--press-scale));
-  background-color: color-mix(in srgb, var(--accent) 18%, var(--bg-elevated));
+  box-shadow: var(--press-inset), inset 0 0 0 999px var(--press-shade);
+  transition:
+    transform var(--duration-press) var(--ease-press),
+    box-shadow var(--duration-press) var(--ease-press),
+    background-color var(--duration-fast) var(--ease-out),
+    border-color var(--duration-fast) var(--ease-out),
+    color var(--duration-fast) var(--ease-out);
+}
+
+/* Small round icon button: a deeper scale for the same few pixels of give. */
+.refreshButton:active:not(:disabled) {
+  transform: scale(var(--press-scale-compact));
 }
 
 @media (prefers-reduced-motion: reduce) {

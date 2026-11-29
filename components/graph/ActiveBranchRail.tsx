@@ -38,7 +38,11 @@ import styles from "./graph.module.css";
 export interface ActiveBranchRailProps {
   branches: readonly ActiveBranch[];
   tracedTip?: string | null;
-  onActivate: (branch: ActiveBranch) => void;
+  /**
+   * "toggle" (a rail chip): trace it, or clear it if it's already traced.
+   * "reveal" (the finder): always go to it — select, trace and scroll.
+   */
+  onActivate: (branch: ActiveBranch, mode: "toggle" | "reveal") => void;
 }
 
 /** Until measured, assume a typical "+NN more" width. */
@@ -164,7 +168,7 @@ export function ActiveBranchRail({ branches, tracedTip = null, onActivate }: Act
           }}
           onClick={(event) => {
             event.stopPropagation();
-            onActivate(branch);
+            onActivate(branch, "toggle");
           }}
         >
           {branch.name}
@@ -347,7 +351,7 @@ export function ActiveBranchRail({ branches, tracedTip = null, onActivate }: Act
   }, [open, activeBranch, finderId]);
 
   const choose = (branch: ActiveBranch) => {
-    onActivate(branch);
+    onActivate(branch, "reveal");
     finderRef.current?.hidePopover();
   };
 

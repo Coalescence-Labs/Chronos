@@ -46,3 +46,10 @@
 .copy[data-copied] .state {
   color: var(--success);
 }
+
+/* The value is content (a full SHA): selectable even though it lives in a
+   button; the "Copy" state label stays chrome. */
+.value {
+  -webkit-user-select: text;
+  user-select: text;
+}

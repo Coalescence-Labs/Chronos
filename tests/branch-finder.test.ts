@@ -207,18 +207,33 @@ describe("rail styles", () => {
     expect(css).toMatch(/\.branchRailList\s*\{[^}]*margin:\s*calc\(var\(--space-1\) \* -1\)/);
   });
 
-  test("compact controls share one press token", async () => {
+  test("press feel: asymmetric press/release tokens, sized per control", async () => {
     const globals = await Bun.file("app/globals.css").text();
-    expect(globals).toMatch(/--press-scale:\s*0\.94/);
+    expect(globals).toMatch(/--press-scale:\s*0\.97/);
+    expect(globals).toMatch(/--press-scale-compact:\s*0\.92/);
+    expect(globals).toMatch(/--duration-press:\s*80ms/);
+    expect(globals).toMatch(/--ease-release:\s*linear\(/);
+    expect(globals).toMatch(/@supports not \(transition-timing-function: linear\(0, 1\)\)/);
+
     const graph = await Bun.file("components/graph/graph.module.css").text();
     const repo = await Bun.file("components/repo/repo.module.css").text();
-    for (const selector of ["\\.zoomButton:active", "\\.branchRailMore:active"]) {
-      expect(graph).toMatch(new RegExp(`${selector}\\s*\\{[^}]*scale\\(var\\(--press-scale\\)\\)`));
+    // Resting state carries the release spring; :active carries the press curve.
+    for (const css of [graph, repo]) {
+      expect(css).toContain("transform var(--duration-release) var(--ease-release)");
+      expect(css).toContain("transform var(--duration-press) var(--ease-press)");
+      expect(css).not.toContain("color-mix(in srgb, var(--accent) 18%"); // no accent flash
     }
+    expect(graph).toMatch(/\.zoomButton:active\s*\{[^}]*scale\(var\(--press-scale-compact\)\)/);
     for (const control of ["agentToggle", "glanceToggle", "refreshButton"]) {
       expect(repo).toContain(`.${control}:active:not(:disabled)`);
     }
-    expect(repo).toMatch(/:active:not\(:disabled\)\s*\{[^}]*scale\(var\(--press-scale\)\)/);
+  });
+
+  test("control chrome is excluded from select-all; the SHA value isn't", async () => {
+    const globals = await Bun.file("app/globals.css").text();
+    expect(globals).toMatch(/button,\s*\[role="button"\],\s*\[role="tab"\],\s*img,\s*svg\s*\{[^}]*user-select:\s*none/);
+    const copy = await Bun.file("components/ui/copy-button.module.css").text();
+    expect(copy).toMatch(/\.value\s*\{[^}]*user-select:\s*text/);
   });
 
   test("grab cursor only while Agent is open to receive a drag", async () => {
