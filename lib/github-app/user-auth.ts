@@ -20,6 +20,12 @@ export interface GitHubConnectState {
   authorizationVersion?: string;
   /** Same-origin path to land on after connecting (sanitized; default /account). */
   returnTo?: string;
+  /**
+   * Started as "Reconnect GitHub" against the saved installation. If that
+   * installation turns out to be gone or inaccessible, the callback restarts
+   * the install flow once instead of failing (the restart drops this flag).
+   */
+  reconnect?: boolean;
 }
 
 export function createGitHubCodeVerifier(): string { return randomBytes(32).toString("base64url"); }

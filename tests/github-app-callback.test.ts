@@ -55,6 +55,7 @@ beforeEach(() => {
 afterEach(() => {
   globalThis.fetch = originalFetch;
   jar.clear(); writes.length = 0; saves.length = 0;
+  delete process.env.GITHUB_APP_SLUG;
   activeUser = "user_test"; accessibleIds = [200, 100]; accountLogin = "acme"; accountType = "Organization"; authorizationVersion = "initial"; savedBinding = false;
   for (const [key, value] of Object.entries(previous)) {
     if (value === undefined) delete process.env[key]; else process.env[key] = value;
@@ -179,6 +180,7 @@ describe("verified organization connect callback", () => {
     expect(pending.stage).toBe("authorize");
     expect(pending.installationId).toBe(100);
     expect(pending.returnTo).toBe("/repo/acme/widgets");
+    expect(pending.reconnect).toBe(true); // arms the one-time install fallback
 
     const { GET } = await import("@/app/api/github/callback/route");
     const result = await GET(new Request(`https://chronos.test/api/github/callback?code=test-code&state=${pending.state}`));
@@ -196,5 +198,54 @@ describe("verified organization connect callback", () => {
       expect(pending.stage).toBe("install");
       expect(pending.returnTo).toBeUndefined();
     } finally { delete process.env.GITHUB_APP_SLUG; }
+  });
+
+  test("reconnect against a removed or inaccessible installation falls back to the install page once", async () => {
+    process.env.GITHUB_APP_SLUG = "chronos-test";
+    accessibleIds = [300]; // the saved installation 100 is gone for this user
+    jar.set(GITHUB_COOKIE_POSTURE.stateCookieName, await sealGitHubConnectState({
+      state: "reconnect-state", workosUserId: "user_test", stage: "authorize", installationId: 100,
+      redirectUri: "https://chronos.test/api/github/callback", codeVerifier: "v".repeat(43),
+      authorizationVersion: "initial", reconnect: true, returnTo: "/repo/acme/widgets",
+    }));
+    const { GET } = await import("@/app/api/github/callback/route");
+    const result = await GET(new Request("https://chronos.test/api/github/callback?code=test-code&state=reconnect-state"));
+    const location = new URL(result.headers.get("location")!);
+    expect(location.origin + location.pathname).toBe("https://github.com/apps/chronos-test/installations/new");
+    const restarted = await readGitHubConnectState(jar.get(GITHUB_COOKIE_POSTURE.stateCookieName));
+    expect(restarted.stage).toBe("install");
+    expect(location.searchParams.get("state")).toBe(restarted.state!);
+    expect(restarted.reconnect).toBeUndefined(); // can't loop back into this fallback
+    expect(restarted.returnTo).toBe("/repo/acme/widgets");
+    expect(writes).toEqual([]);
+    expect(saves).toEqual([]);
+  });
+
+  test("an inaccessible installation outside a reconnect still fails as access-denied", async () => {
+    accessibleIds = [300];
+    jar.set(GITHUB_COOKIE_POSTURE.stateCookieName, await sealGitHubConnectState({
+      state: "authorize-state", workosUserId: "user_test", stage: "authorize", installationId: 100,
+      redirectUri: "https://chronos.test/api/github/callback", codeVerifier: "v".repeat(43), authorizationVersion: "initial",
+    }));
+    const { GET } = await import("@/app/api/github/callback/route");
+    const result = await GET(new Request("https://chronos.test/api/github/callback?code=test-code&state=authorize-state"));
+    expect(new URL(result.headers.get("location")!).searchParams.get("github")).toBe("access-denied");
+  });
+
+  test("a reconnect that fails for another reason (GitHub down) doesn't bounce to install", async () => {
+    process.env.GITHUB_APP_SLUG = "chronos-test";
+    globalThis.fetch = (async (input) => String(input).startsWith("https://github.com/login/oauth/access_token")
+      ? Response.json({ access_token: "ghu_test_user", refresh_token: "ghr_test_refresh", expires_in: 28800 })
+      : new Response("down", { status: 502 })) as typeof fetch;
+    jar.set(GITHUB_COOKIE_POSTURE.stateCookieName, await sealGitHubConnectState({
+      state: "reconnect-state", workosUserId: "user_test", stage: "authorize", installationId: 100,
+      redirectUri: "https://chronos.test/api/github/callback", codeVerifier: "v".repeat(43),
+      authorizationVersion: "initial", reconnect: true,
+    }));
+    const { GET } = await import("@/app/api/github/callback/route");
+    const result = await GET(new Request("https://chronos.test/api/github/callback?code=test-code&state=reconnect-state"));
+    const location = new URL(result.headers.get("location")!);
+    expect(location.pathname).toBe("/account");
+    expect(location.searchParams.get("github")).not.toBe("connected");
   });
 });

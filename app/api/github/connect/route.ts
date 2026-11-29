@@ -23,7 +23,9 @@ import { enforceRequestLimitAsync } from "@/lib/security/request";
  * skip GitHub's install/configure page and go straight to user authorization
  * for that installation — GitHub returns immediately if Chronos is still
  * authorized, so a lost credential is one click to restore. The callback
- * still verifies the user's access to the installation before saving.
+ * still verifies the user's access to the installation before saving; if the
+ * saved installation is gone or no longer accessible, it falls back to the
+ * install flow once rather than failing on every retry.
  * `?returnTo=/repo/o/r` lands back where the user started.
  */
 export async function GET(request: Request): Promise<Response> {
@@ -63,7 +65,7 @@ export async function GET(request: Request): Promise<Response> {
     ? {
         state, workosUserId: user.id, stage: "authorize" as const, redirectUri,
         installationId: reconnectInstallationId, codeVerifier: createGitHubCodeVerifier(),
-        authorizationVersion, ...(returnTo ? { returnTo } : {}),
+        authorizationVersion, reconnect: true, ...(returnTo ? { returnTo } : {}),
       }
     : {
         state, workosUserId: user.id, stage: "install" as const, redirectUri,

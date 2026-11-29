@@ -84,16 +84,35 @@ async function readObject(workosUserId: string): Promise<VaultObjectLike | undef
   }
 }
 
+export type StoredGitHubCredentialsRead =
+  | { status: "found"; credentials: StoredGitHubCredentials }
+  /** Vault answered: nothing (usable) is stored for this user. */
+  | { status: "absent" }
+  /** Vault didn't answer; what it holds is unknown. Never write over it. */
+  | { status: "unavailable" };
+
+/**
+ * Read this user's credentials, distinguishing "Vault says there are none"
+ * from "Vault didn't answer" — only the former may be overwritten.
+ */
+export async function readStoredGitHubCredentialsResult(
+  workosUserId: string,
+): Promise<StoredGitHubCredentialsRead> {
+  if (!isAuthConfigured()) return { status: "unavailable" };
+  try {
+    const credentials = parse((await readObject(workosUserId))?.value);
+    return credentials ? { status: "found", credentials } : { status: "absent" };
+  } catch {
+    return { status: "unavailable" };
+  }
+}
+
 /** Stored credentials for this user, or undefined when absent or Vault is unreachable. */
 export async function readStoredGitHubCredentials(
   workosUserId: string,
 ): Promise<StoredGitHubCredentials | undefined> {
-  if (!isAuthConfigured()) return undefined;
-  try {
-    return parse((await readObject(workosUserId))?.value);
-  } catch {
-    return undefined;
-  }
+  const read = await readStoredGitHubCredentialsResult(workosUserId);
+  return read.status === "found" ? read.credentials : undefined;
 }
 
 /**

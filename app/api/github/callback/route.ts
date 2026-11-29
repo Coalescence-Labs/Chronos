@@ -4,6 +4,7 @@ import { storeGitHubCredentials } from "@/lib/github-app/credential-store";
 import { withAuth } from "@workos-inc/authkit-nextjs";
 import { isAuthConfigured } from "@/lib/auth";
 import {
+  buildGitHubAppInstallUrl,
   fetchInstallationAccount,
   GITHUB_APP_PERMISSIONS,
   GITHUB_COOKIE_POSTURE,
@@ -26,6 +27,13 @@ import { readGitHubAuthorizationVersion, INITIAL_GITHUB_AUTHORIZATION_VERSION } 
 import { enforceRequestLimitAsync } from "@/lib/security/request";
 import { IngestError } from "@/lib/ingest/errors";
 import { sanitizeReturnPath } from "@/lib/auth/return-to";
+import { GitHubInstallationReadError } from "@/lib/github-app/install";
+
+/** The saved installation is gone (removed/uninstalled) or not this user's to use. */
+function installationUnusable(error: unknown): boolean {
+  if (error instanceof IngestError) return error.code === "access-denied";
+  return error instanceof GitHubInstallationReadError && (error.status === 403 || error.status === 404);
+}
 
 /**
  * GET /api/github/callback — GitHub App setup redirect after install.
@@ -96,8 +104,27 @@ export async function GET(request: Request): Promise<Response> {
     if (pending.stage !== "authorize" || !installationId || !code || !pending.codeVerifier) throw new Error("Invalid authorization");
     const credentials = await exchangeGitHubUserCode(code, pending.redirectUri, pending.codeVerifier);
     const existing = await peekGitHubInstallBinding(user.id);
-    await assertGitHubUserInstallation(credentials.userAccessToken!, installationId);
-    const account = await fetchInstallationAccount(installationId);
+    let account: Awaited<ReturnType<typeof fetchInstallationAccount>>;
+    try {
+      await assertGitHubUserInstallation(credentials.userAccessToken!, installationId);
+      account = await fetchInstallationAccount(installationId);
+    } catch (error) {
+      // "Reconnect GitHub" targets the saved installation. If it was removed
+      // or this user lost access, send them through GitHub's install page
+      // once (without the reconnect flag, so this can't loop) instead of
+      // failing every retry with no way back but Disconnect.
+      if (!pending.reconnect || !installationUnusable(error)) throw error;
+      const install = {
+        state: createInstallState(), workosUserId: user.id, stage: "install" as const,
+        redirectUri: pending.redirectUri, authorizationVersion,
+        ...(pending.returnTo ? { returnTo: pending.returnTo } : {}),
+      };
+      jar.set(GITHUB_COOKIE_POSTURE.stateCookieName, await sealGitHubConnectState(install), {
+        httpOnly: true, sameSite: "lax", secure: process.env.NODE_ENV === "production" ||
+          new URL(pending.redirectUri).protocol === "https:", path: "/", maxAge: 600,
+      });
+      return NextResponse.redirect(buildGitHubAppInstallUrl({ state: install.state }));
+    }
     // Re-entering via "Change repos" updates the same installation — keep its original date.
     const session = mergeGitHubInstallation(existing, {
       installationId: account.installationId,

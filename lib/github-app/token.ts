@@ -57,8 +57,12 @@ export async function resolveGitHubRequestAuth(
       if (!repoMeta.private) return { accessToken: userToken, privateAccessVerified: false, repoMeta, signal };
     } catch (error) {
       signal?.throwIfAborted();
-      if (error instanceof IngestError && ["auth-refreshing", "disconnect-incomplete"].includes(error.code)) throw error;
-      if (error instanceof IngestError && error.code === "reconnect-required") {
+      // Only a half-finished disconnect must stop the read. A dead or already
+      // rotated refresh token ("auth-refreshing" after Vault had no
+      // successor) or a missing grant still reads the public repo from the
+      // pool, and flags a reconnect so the user can restore their own budget.
+      if (error instanceof IngestError && error.code === "disconnect-incomplete") throw error;
+      if (error instanceof IngestError && ["auth-refreshing", "reconnect-required"].includes(error.code)) {
         return { accessToken: githubAppPoolToken(), privateAccessVerified: false, reconnectRequired: true, signal };
       }
     }

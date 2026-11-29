@@ -62,6 +62,8 @@ mock.module("@/lib/github-app/metadata-client", () => ({
     },
     vault: {
       readObjectByName: async (name: string) => {
+        vaultReads++;
+        if (failNextReads > 0) { failNextReads--; throw Object.assign(new Error("timeout"), { status: 504 }); }
         if (vaultDown) throw Object.assign(new Error("down"), { status: 503 });
         const found = vault.get(name);
         if (!found) throw notFound();
@@ -89,7 +91,14 @@ const stored = () => {
   return entry ? JSON.parse(entry.value) as Record<string, unknown> : undefined;
 };
 
-beforeEach(() => {
+let vaultReads = 0;
+/** Fail just the next N reads (a transient blip), while writes still land. */
+let failNextReads = 0;
+
+beforeEach(async () => {
+  (await import("@/lib/github-app/resolve-session") as { resetGitHubVaultSyncCache?: () => void }).resetGitHubVaultSyncCache?.();
+  vaultReads = 0;
+  failNextReads = 0;
   for (const [key, value] of Object.entries(env)) { previous[key] = process.env[key]; process.env[key] = value; }
   metadata = { ...githubInstallMetadataFromSession(binding) };
   cookie = undefined;
@@ -216,5 +225,66 @@ describe("durable GitHub credentials (WorkOS Vault)", () => {
     const auth = await resolveGitHubRequestAuth(USER, { owner: "octocat", repo: "hello" });
     expect(auth.reconnectRequired).toBe(true);
     expect(auth.privateAccessVerified).toBe(false);
+  });
+
+  test("an unreachable Vault is never overwritten by the cookie (fix: stale heal)", async () => {
+    // Vault holds a newer rotation from another device; this browser's cookie
+    // still has the older, already-consumed refresh token.
+    const { storeGitHubCredentials } = await import("@/lib/github-app/credential-store");
+    await storeGitHubCredentials(USER, {
+      userAccessToken: "ghu_device_b", userRefreshToken: "ghr_device_b",
+      userTokenExpiresAt: Date.now() + 28_800_000, authorizationVersion: "initial",
+    });
+    cookie = { ...binding, userAccessToken: "ghu_device_a", userRefreshToken: "ghr_consumed", userTokenExpiresAt: Date.now() + 3_600_000 };
+    // The resolve's read times out, but a write right after would succeed.
+    failNextReads = 1;
+    const { resolveGitHubAppSessionForUser } = await import("@/lib/github-app/resolve-session");
+    expect((await resolveGitHubAppSessionForUser(USER))?.userAccessToken).toBe("ghu_device_a");
+    expect(stored()?.userRefreshToken).toBe("ghr_device_b"); // untouched
+  });
+
+  test("a valid cookie confirmed against Vault skips Vault on later requests (fix: per-request reads)", async () => {
+    cookie = { ...binding, userAccessToken: "ghu_cookie", userRefreshToken: "ghr_cookie", userTokenExpiresAt: Date.now() + 3_600_000 };
+    const { resolveGitHubAppSessionForUser } = await import("@/lib/github-app/resolve-session");
+    await resolveGitHubAppSessionForUser(USER); // seeds Vault (first use) and confirms
+    const afterFirst = vaultReads;
+    for (let i = 0; i < 28; i++) {
+      expect((await resolveGitHubAppSessionForUser(USER))?.userAccessToken).toBe("ghu_cookie");
+    }
+    expect(vaultReads).toBe(afterFirst);
+    // A cookie close to expiry consults Vault again (a newer rotation may exist).
+    cookie = { ...cookie, userTokenExpiresAt: Date.now() + 60_000 };
+    await resolveGitHubAppSessionForUser(USER);
+    expect(vaultReads).toBeGreaterThan(afterFirst);
+  });
+
+  test("credentials supplied by Vault are cached in the cookie", async () => {
+    const { storeGitHubCredentials } = await import("@/lib/github-app/credential-store");
+    await storeGitHubCredentials(USER, {
+      userAccessToken: "ghu_durable", userRefreshToken: "ghr_durable",
+      userTokenExpiresAt: Date.now() + 3_600_000, authorizationVersion: "initial",
+    });
+    const { resolveGitHubAppSessionForUser } = await import("@/lib/github-app/resolve-session");
+    await resolveGitHubAppSessionForUser(USER);
+    expect(savedCookies.at(-1)?.userAccessToken).toBe("ghu_durable");
+    expect(savedCookies.at(-1)?.installationId).toBe(100);
+  });
+
+  test("a dead refresh token still reads public repos from the pool and flags reconnect (fix: auth-refreshing)", async () => {
+    cookie = { ...binding, userAccessToken: "ghu_expired", userRefreshToken: "ghr_dead", userTokenExpiresAt: Date.now() - 1 };
+    refreshImpl = async () => {
+      throw new IngestError("auth-refreshing", "GitHub authorization needs to be refreshed.", 1);
+    };
+    const previousPool = process.env.GITHUB_TOKEN;
+    process.env.GITHUB_TOKEN = "ghp_pool";
+    try {
+      const { resolveGitHubRequestAuth } = await import("@/lib/github-app/token");
+      const auth = await resolveGitHubRequestAuth(USER, { owner: "facebook", repo: "react" });
+      expect(auth.accessToken).toBe("ghp_pool");
+      expect(auth.reconnectRequired).toBe(true);
+      expect(auth.privateAccessVerified).toBe(false);
+    } finally {
+      if (previousPool === undefined) delete process.env.GITHUB_TOKEN; else process.env.GITHUB_TOKEN = previousPool;
+    }
   });
 });
