@@ -80,6 +80,18 @@ describe("profile menu shell wiring", () => {
     expect(css).toMatch(/\.main\s*\{[^}]*safe-area-inset-bottom/s);
   });
 
+  test("header theme control is collapsed at every width; system uses sun-moon", async () => {
+    const css = await Bun.file("components/shell/theme-control.module.css").text();
+    // Collapse rules are not tucked inside a phone-only media query.
+    expect(css).toMatch(/^\.toggle:not\(\.compact\):not\(\[data-expanded\]\) \.options\s*\{\s*display:\s*none/m);
+    expect(css).toMatch(/^\.toggle:not\(\.compact\):not\(\[data-expanded\]\) \.trigger\s*\{\s*display:\s*inline-flex/m);
+    const control = await Bun.file("components/shell/ThemePreferenceControl.tsx").text();
+    expect(control).toContain("setExpanded(false)"); // a pick closes the options
+    const icons = await Bun.file("components/shell/theme-icons.tsx").text();
+    expect(icons).toContain('Lucide "sun-moon"');
+    expect(icons).toContain("M16 12a4 4 0 0 0-4-4");
+  });
+
   test("AccountControls delegates theme to ProfileMenu, not the footer", async () => {
     const source = await Bun.file("components/auth/AccountControls.tsx").text();
     expect(source).not.toContain("ThemeToggle");

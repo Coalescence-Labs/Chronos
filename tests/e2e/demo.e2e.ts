@@ -583,3 +583,22 @@ test("the home page links to the demo", async ({ page }) => {
   await expect(page).toHaveURL(/\/demo$/);
   await expect(page.getByRole("listbox", { name: /commit graph/i })).toBeVisible();
 });
+
+test("guest theme control is one trigger left of Sign in; a pick closes it", async ({ page }) => {
+  await page.goto("/demo");
+  const header = page.locator("header");
+  const trigger = header.getByRole("button", { name: /^Theme: .*Change theme$/ });
+  await expect(trigger).toBeVisible();
+  await expect(header.getByRole("radio").first()).toBeHidden();
+  const signIn = header.getByRole("link", { name: "Sign in" });
+  if (await signIn.count()) {
+    expect((await trigger.boundingBox())!.x).toBeLessThan((await signIn.boundingBox())!.x);
+  }
+  await trigger.click();
+  const light = header.getByRole("radio", { name: "Light theme" });
+  await expect(light).toBeVisible();
+  await light.click();
+  await expect(header.getByRole("radio").first()).toBeHidden();
+  await expect(trigger).toBeFocused();
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
+});
