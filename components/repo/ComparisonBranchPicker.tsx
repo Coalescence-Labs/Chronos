@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, useId, useMemo, useRef, useState } from "react";
-import { FINDER_RESULT_LIMIT, indexBranches, searchBranches, searchDelay } from "@/lib/graph/branch-finder";
+import { useEffect, useId, useRef, useState } from "react";
+import { useBranchFinder } from "@/components/graph/useBranchFinder";
 import type { ComparisonBranch } from "@/lib/graph/branch-status";
 import styles from "./branch-status.module.css";
 
@@ -14,41 +14,9 @@ export function ComparisonBranchPicker({ choices, selected, onSelect }: {
   const trigger = useRef<HTMLButtonElement>(null);
   const popup = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLInputElement>(null);
-  const list = useRef<HTMLDivElement>(null);
   const [open, setOpen] = useState(false);
-  const [query, setQuery] = useState("");
-  const [appliedQuery, setAppliedQuery] = useState("");
-  const [cursor, setCursor] = useState(0);
-  const [limit, setLimit] = useState(FINDER_RESULT_LIMIT);
-  const delay = searchDelay(choices.length);
-  const effectiveQuery = delay ? appliedQuery : query;
-  const index = useMemo(() => indexBranches(choices), [choices]);
-  const result = useMemo(
-    () => open ? searchBranches(index, effectiveQuery, limit) : null,
-    [open, index, effectiveQuery, limit],
-  );
-  const choicesInView = useMemo(() => result?.groups.flatMap((group) => group.items) ?? [], [result]);
-  const activeIndex = Math.min(cursor, choicesInView.length - 1);
-  const activeChoice = choicesInView[activeIndex];
-  const activeId = activeChoice ? `${id}-${activeChoice.name}` : undefined;
-
-  useEffect(() => {
-    if (!open || !delay || query === appliedQuery) return;
-    const timer = setTimeout(() => {
-      setAppliedQuery(query);
-      setCursor(0);
-      setLimit(FINDER_RESULT_LIMIT);
-    }, delay);
-    return () => clearTimeout(timer);
-  }, [open, delay, query, appliedQuery]);
-
-  useEffect(() => {
-    if (list.current) list.current.scrollTop = 0;
-  }, [effectiveQuery]);
-
-  useEffect(() => {
-    if (open && activeId) document.getElementById(activeId)?.scrollIntoView({ block: "nearest" });
-  }, [open, activeId]);
+  const { listRef, query, result, groups, activeBranch, activeId, reset, updateQuery, handleListScroll, handleInputKeyDown } =
+    useBranchFinder(choices, open, id);
 
   const position = () => {
     const button = trigger.current;
@@ -100,10 +68,6 @@ export function ComparisonBranchPicker({ choices, selected, onSelect }: {
     close();
   };
 
-  const showMore = () => {
-    if (result && result.shown < result.matched) setLimit(result.shown + FINDER_RESULT_LIMIT);
-  };
-
   return (
     <>
       <button
@@ -134,12 +98,7 @@ export function ComparisonBranchPicker({ choices, selected, onSelect }: {
           if (shown) {
             position();
             input.current?.focus({ preventScroll: true });
-          } else {
-            setQuery("");
-            setAppliedQuery("");
-            setCursor(0);
-            setLimit(FINDER_RESULT_LIMIT);
-          }
+          } else reset();
         }}
         onKeyDown={(event) => {
           if (event.key !== "Escape") return;
@@ -161,41 +120,18 @@ export function ComparisonBranchPicker({ choices, selected, onSelect }: {
           autoComplete="off"
           spellCheck={false}
           value={query}
-          onChange={(event) => {
-            setQuery(event.target.value);
-            if (!delay) {
-              setCursor(0);
-              setLimit(FINDER_RESULT_LIMIT);
-            }
-          }}
-          onKeyDown={(event) => {
-            if (event.nativeEvent.isComposing) return;
-            if (event.key === "Enter") {
-              event.preventDefault();
-              const choice = effectiveQuery === query ? activeChoice : searchBranches(index, query, 1).groups[0]?.items[0];
-              if (choice) choose(choice);
-            } else if (activeChoice && (event.key === "ArrowDown" || event.key === "ArrowUp")) {
-              event.preventDefault();
-              const next = activeIndex + (event.key === "ArrowDown" ? 1 : -1);
-              if (next >= choicesInView.length && result && result.shown < result.matched) {
-                showMore();
-                setCursor(next);
-              } else setCursor(Math.max(0, Math.min(next, choicesInView.length - 1)));
-            }
-          }}
+          onChange={(event) => updateQuery(event.target.value)}
+          onKeyDown={(event) => handleInputKeyDown(event, choose)}
         />
         <div
           id={`${id}-list`}
-          ref={list}
+          ref={listRef}
           role="listbox"
           aria-label="Branches to compare with"
           className={styles.comparisonChoices}
-          onScroll={(event) => {
-            const el = event.currentTarget;
-            if (el.scrollTop + el.clientHeight >= el.scrollHeight - 72) showMore();
-          }}
+          onScroll={(event) => handleListScroll(event.currentTarget, 72)}
         >
-          {result?.groups.map((group) => (
+          {groups.map((group) => (
             <div key={group.key} role="group" aria-label={group.label}>
               {group.key !== "matches" && <div className={styles.comparisonGroup}>{group.label}</div>}
               {group.items.map((choice) => (
@@ -204,7 +140,7 @@ export function ComparisonBranchPicker({ choices, selected, onSelect }: {
                   id={`${id}-${choice.name}`}
                   role="option"
                   aria-selected={choice.name === selected.name}
-                  data-active={choice === activeChoice || undefined}
+                  data-active={choice === activeBranch || undefined}
                   className={styles.comparisonOption}
                   onMouseDown={(event) => event.preventDefault()}
                   onClick={() => choose(choice)}

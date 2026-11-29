@@ -9,7 +9,6 @@ import {
   useRef,
   useState,
   type CSSProperties,
-  type KeyboardEvent,
 } from "react";
 import { setAgentContextDragData } from "@/lib/agent/chat-context";
 import {
@@ -18,14 +17,12 @@ import {
   branchCountLabel,
   fitRail,
   formatTipAge,
-  indexBranches,
-  searchBranches,
-  searchDelay,
   stapleRole,
   type ActiveBranch,
   type RailFit,
 } from "@/lib/graph";
 import { branchColor } from "./geometry";
+import { useBranchFinder } from "./useBranchFinder";
 import styles from "./graph.module.css";
 
 /**
@@ -208,46 +205,12 @@ export function ActiveBranchRail({ branches, tracedTip = null, tracedName, onAct
   const listId = `${finderId}-list`;
   const finderRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
-  const listRef = useRef<HTMLDivElement>(null);
   const [open, setOpen] = useState(false);
-  const [query, setQuery] = useState("");
-  // The query filtering runs on: immediate for small repos, after a typing
-  // pause for very large ones (searchDelay).
-  const [appliedQuery, setAppliedQuery] = useState("");
-  const [active, setActive] = useState(0);
   const [now, setNow] = useState(0);
-  // Rows rendered so far; grows a page at a time as the list is scrolled.
-  const [limit, setLimit] = useState(FINDER_RESULT_LIMIT);
-
-  const index = useMemo(() => indexBranches(branches), [branches]);
-  const delay = searchDelay(branches.length);
-  const effectiveQuery = delay === 0 ? query : appliedQuery;
-
-  useEffect(() => {
-    if (delay === 0 || query === appliedQuery) return;
-    const timer = setTimeout(() => {
-      setAppliedQuery(query);
-      setActive(0);
-      setLimit(FINDER_RESULT_LIMIT);
-    }, delay);
-    return () => clearTimeout(timer);
-  }, [delay, query, appliedQuery]);
-
-  const result = useMemo(
-    () => (open ? searchBranches(index, effectiveQuery, limit) : null),
-    [open, index, effectiveQuery, limit],
-  );
-  const hasMore = Boolean(result && result.shown < result.matched);
-
-  // A new query starts at the top, so a deep scroll can't page in a stale tail.
-  useLayoutEffect(() => {
-    if (listRef.current) listRef.current.scrollTop = 0;
-  }, [effectiveQuery]);
-  const loadMore = useCallback(() => {
-    if (hasMore) setLimit((current) => current + FINDER_RESULT_LIMIT);
-  }, [hasMore]);
-  const groups = useMemo(() => result?.groups ?? [], [result]);
-  const flat = useMemo(() => groups.flatMap((group) => group.items), [groups]);
+  const {
+    listRef, query, result, groups, items, activeBranch, activeId, hasMore,
+    setActive, reset, updateQuery, handleListScroll, handleInputKeyDown,
+  } = useBranchFinder(branches, open, finderId);
   // Entry stagger order: group headers and rows interleaved, top to bottom.
   const stagger = useMemo(() => {
     const order = new Map<string, number>();
@@ -258,9 +221,6 @@ export function ActiveBranchRail({ branches, tracedTip = null, tracedName, onAct
     }
     return order;
   }, [groups]);
-  const activeIndex = Math.min(active, Math.max(0, flat.length - 1));
-  const activeBranch = flat[activeIndex];
-
   // Sits just inside the card: a --space-2 gap below the rail's bottom
   // border. Over a docked commit inspector it matches that column, inset by
   // the rail's padding on both sides; otherwise it's flush with "+N more"
@@ -329,10 +289,7 @@ export function ActiveBranchRail({ branches, tracedTip = null, tracedName, onAct
     const onBeforeToggle = (event: Event) => {
       if ((event as ToggleEvent).newState !== "open") return;
       position();
-      setQuery("");
-      setAppliedQuery("");
-      setActive(0);
-      setLimit(FINDER_RESULT_LIMIT);
+      reset();
       setNow(Date.now());
     };
     const onToggle = (event: Event) => {
@@ -346,7 +303,7 @@ export function ActiveBranchRail({ branches, tracedTip = null, tracedName, onAct
       finder.removeEventListener("beforetoggle", onBeforeToggle);
       finder.removeEventListener("toggle", onToggle);
     };
-  }, [position]);
+  }, [position, reset]);
 
   useEffect(() => {
     if (!open) return;
@@ -371,38 +328,9 @@ export function ActiveBranchRail({ branches, tracedTip = null, tracedName, onAct
     return () => document.removeEventListener("keydown", onKey);
   }, []);
 
-  useEffect(() => {
-    if (!open || !activeBranch) return;
-    document.getElementById(`${finderId}-${activeBranch.name}`)?.scrollIntoView({ block: "nearest" });
-  }, [open, activeBranch, finderId]);
-
   const choose = (branch: ActiveBranch) => {
     onActivate(branch, "reveal");
     finderRef.current?.hidePopover();
-  };
-
-  const onFinderKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
-    if (flat.length === 0 && event.key !== "Enter") return;
-    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
-      event.preventDefault();
-      const step = event.key === "ArrowDown" ? 1 : -1;
-      // Arrowing past the last loaded row loads the next page instead of wrapping.
-      if (step === 1 && activeIndex === flat.length - 1 && hasMore) {
-        loadMore();
-        setActive(activeIndex + 1);
-        return;
-      }
-      setActive((activeIndex + step + flat.length) % flat.length);
-    } else if (event.key === "Home" || event.key === "End") {
-      event.preventDefault();
-      setActive(event.key === "Home" ? 0 : flat.length - 1);
-    } else if (event.key === "Enter") {
-      event.preventDefault();
-      // Mid-debounce, act on what's typed rather than the stale list.
-      const target =
-        effectiveQuery === query ? activeBranch : searchBranches(index, query, 1).groups[0]?.items[0];
-      if (target) choose(target);
-    }
   };
 
   if (branches.length === 0) return null;
@@ -457,19 +385,13 @@ export function ActiveBranchRail({ branches, tracedTip = null, tracedName, onAct
           aria-expanded={open}
           aria-controls={listId}
           aria-autocomplete="list"
-          aria-activedescendant={open && activeBranch ? `${finderId}-${activeBranch.name}` : undefined}
+          aria-activedescendant={activeId}
           placeholder={`Filter ${branchCountLabel(branches.length)}…`}
           value={query}
           spellCheck={false}
           autoComplete="off"
-          onChange={(event) => {
-            setQuery(event.target.value);
-            if (delay === 0) {
-              setActive(0);
-              setLimit(FINDER_RESULT_LIMIT);
-            }
-          }}
-          onKeyDown={onFinderKeyDown}
+          onChange={(event) => updateQuery(event.target.value)}
+          onKeyDown={(event) => handleInputKeyDown(event, choose)}
         />
         <div
           ref={listRef}
@@ -477,13 +399,9 @@ export function ActiveBranchRail({ branches, tracedTip = null, tracedName, onAct
           role="listbox"
           aria-label="Matching branches"
           className={styles.branchFinderList}
-          onScroll={(event) => {
-            const list = event.currentTarget;
-            // Infinite scroll: load the next page within ~8 rows of the end.
-            if (list.scrollTop + list.clientHeight >= list.scrollHeight - 288) loadMore();
-          }}
+          onScroll={(event) => handleListScroll(event.currentTarget, 288)}
         >
-          {open && flat.length === 0 && <p className={styles.branchFinderEmpty}>No branches match</p>}
+          {open && items.length === 0 && <p className={styles.branchFinderEmpty}>No branches match</p>}
           {groups.map((group) => (
             <div key={group.key} role="group" aria-labelledby={`${finderId}-g-${group.key}`}>
               <div
@@ -506,7 +424,7 @@ export function ActiveBranchRail({ branches, tracedTip = null, tracedName, onAct
                     style={{ "--i": stagger.get(branch.name) ?? 0 } as CSSProperties}
                     data-appended={(stagger.get(branch.name) ?? 0) > FINDER_RESULT_LIMIT + groups.length || undefined}
                     data-traced={branch.tipSha === tracedTip && branch.name === tracedName || undefined}
-                    onPointerMove={() => setActive(flat.indexOf(branch))}
+                    onPointerMove={() => setActive(items.indexOf(branch))}
                     onMouseDown={(event) => event.preventDefault()} // keep focus in the input
                     onClick={() => choose(branch)}
                   >

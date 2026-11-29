@@ -166,29 +166,32 @@ describe("branch status", () => {
   });
 });
 
-test("branch panel shows only proven descendants of its comparison tip", () => {
+test("branch panel shows ancestors and diverged branches with shared history", () => {
   const history: RepoHistory = {
-    commits: [commit("feature", ["default"], 0), commit("default", ["older"], 1), commit("older", [], 2)],
+    commits: [commit("feature", ["older"], 0), commit("default", ["older"], 1), commit("older", [], 2), commit("separate", [], 3)],
     refs: [
       ...divergent.refs,
       { name: "unloaded", type: "branch", sha: "future" },
       { name: "alias", type: "branch", sha: "default" },
       { name: "old", type: "branch", sha: "older" },
+      { name: "unrelated", type: "branch", sha: "separate" },
     ],
   };
   const html = renderToStaticMarkup(
     <BranchStatusList history={history} coverageIncomplete onJump={() => {}} />,
   );
   expect(html).toContain('aria-label="Trace feature/work"');
-  expect(html).toMatch(/1(?:<!-- -->)? ahead/);
+  expect(html).toContain("1 ahead");
+  expect(html).toContain("1 behind");
   expect(html).toContain("Showing loaded branches.");
   expect(html).toContain('aria-label="Compare with main"');
+  expect(html).toContain('aria-label="Trace old"');
   expect(html).not.toContain('aria-label="Trace unloaded"');
   expect(html).not.toContain('aria-label="Trace alias"');
-  expect(html).not.toContain('aria-label="Trace old"');
+  expect(html).not.toContain('aria-label="Trace unrelated"');
 });
 
-test("descendant comparisons follow merge parents and keep incomplete counts honest", () => {
+test("lineage comparisons follow merge parents and keep incomplete counts honest", () => {
   const history: RepoHistory = {
     commits: [commit("child", ["merge"], 0), commit("merge", ["side", "base"], 1), commit("side", ["outside"], 2), commit("base", ["gap"], 3)],
     refs: [
@@ -201,12 +204,12 @@ test("descendant comparisons follow merge parents and keep incomplete counts hon
   const comparison = indexBranchComparison(history).compare("base");
   expect(comparison.count).toBe(2);
   expect(comparison.rows(0, 100, NOW)).toMatchObject([
-    { name: "feature/after-merge", ahead: lowerBound(2) },
-    { name: "feature/merged-base", ahead: lowerBound(1) },
+    { name: "feature/after-merge", ahead: lowerBound(2), behind: exact(0) },
+    { name: "feature/merged-base", ahead: lowerBound(1), behind: exact(0) },
   ]);
 });
 
-test("descendant pages stay bounded for 1,500 branches and recent comparisons are reused", () => {
+test("lineage pages stay bounded for 1,500 branches and recent comparisons are reused", () => {
   const named = Array.from({ length: 1500 }, (_, i) => ({ type: "branch" as const, name: `feature/${i}`, sha: `c${i}` }));
   const history: RepoHistory = {
     commits: linear(20_000).commits,
@@ -219,6 +222,12 @@ test("descendant pages stay bounded for 1,500 branches and recent comparisons ar
   expect(initial.rows(1400, 100, NOW)).toHaveLength(100);
   expect(initial.rows(1400, 100, NOW)[0]?.ahead).toEqual(exact(18_599));
   expect(index.compare("c19999")).toBe(initial);
-  for (const ref of named.slice(0, 3)) index.compare(ref.sha);
+  const leaf = index.compare("c0");
+  expect(leaf.count).toBe(1500);
+  expect(leaf.rows(0, 100, NOW)).toMatchObject([
+    { name: "main", ahead: exact(0), behind: exact(19_999) },
+    ...named.slice(1, 100).map(({ name }, i) => ({ name, ahead: exact(0), behind: exact(i + 1) })),
+  ]);
+  for (const ref of named.slice(1, 3)) index.compare(ref.sha);
   expect(index.compare("c19999")).not.toBe(initial);
 });

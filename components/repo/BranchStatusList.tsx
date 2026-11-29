@@ -1,7 +1,7 @@
 "use client";
 
 import { useId, useMemo, useState } from "react";
-import { indexBranchComparison, type DescendantStatus } from "@/lib/graph/branch-status";
+import { indexBranchComparison, type BranchDelta, type LineageStatus } from "@/lib/graph/branch-status";
 import { FINDER_RESULT_LIMIT } from "@/lib/graph/branch-finder";
 import type { RepoHistory } from "@/lib/graph";
 import { formatRelative } from "@/lib/relative-time";
@@ -15,33 +15,42 @@ interface BranchStatusListProps {
   onJump: (sha: string, name: string) => void;
 }
 
+function formatDelta(delta: BranchDelta, direction: "ahead" | "behind") {
+  if (delta === null) return null;
+  return `${delta.kind === "lower-bound" ? "≥" : ""}${delta.count.toLocaleString()} ${direction}`;
+}
+
 function BranchRow({ branch, now, onJump }: {
-  branch: DescendantStatus;
+  branch: LineageStatus;
   now: number;
   onJump: BranchStatusListProps["onJump"];
 }) {
   const descriptionId = useId();
-  const { tip, ahead } = branch;
-  const date = Date.parse(tip.date);
+  const { tip } = branch;
+  const date = Date.parse(tip?.date ?? "");
+  const ahead = formatDelta(branch.ahead, "ahead");
+  const behind = formatDelta(branch.behind, "behind");
   return (
     <li className={styles.row} data-stale={branch.stale || undefined}>
-      <button
-        type="button"
-        className={`${styles.trace} ${styles.name}`}
-        aria-label={`Trace ${branch.name}`}
-        aria-describedby={descriptionId}
-        onClick={() => onJump(branch.sha, branch.name)}
-      >
-        {branch.name}
-      </button>
+      {tip ? (
+        <button
+          type="button"
+          className={`${styles.trace} ${styles.name}`}
+          aria-label={`Trace ${branch.name}`}
+          aria-describedby={descriptionId}
+          onClick={() => onJump(branch.sha, branch.name)}
+        >
+          {branch.name}
+        </button>
+      ) : <span className={styles.name}>{branch.name}</span>}
       <div id={descriptionId} className={styles.details}>
         <span className={styles.metadata}>
-          {Number.isFinite(date) && <time dateTime={tip.date}>Last commit {formatRelative(date, now)}</time>}
-          {tip.author && <span>{tip.author}</span>}
+          {tip && Number.isFinite(date) && <time dateTime={tip.date}>Last commit {formatRelative(date, now)}</time>}
+          {tip?.author && <span>{tip.author}</span>}
         </span>
         <span className={styles.stats}>
-          <span>{ahead.kind === "lower-bound" && "≥"}{ahead.count.toLocaleString()} ahead</span>
-          <span>0 behind</span>
+          {ahead && <span>{ahead}</span>}
+          {behind && <span>{behind}</span>}
         </span>
       </div>
     </li>
@@ -78,7 +87,7 @@ export function BranchStatusList({ history, defaultBranch, coverageIncomplete, o
       </div>
       {coverageIncomplete && <p className={styles.context}>Showing loaded branches.</p>}
       {count > FINDER_RESULT_LIMIT && (
-        <div className={styles.pagination} aria-label="Descendant pages" role="group">
+        <div className={styles.pagination} aria-label="Pages of related branches" role="group">
           <button type="button" aria-disabled={currentPage === 0} onClick={() => setPage(Math.max(0, currentPage - 1))}>Previous</button>
           <span role="status">{(offset + 1).toLocaleString()}–{Math.min(offset + rows.length, count).toLocaleString()} of {count.toLocaleString()}</span>
           <button type="button" aria-disabled={offset + rows.length >= count} onClick={() => {
@@ -87,10 +96,10 @@ export function BranchStatusList({ history, defaultBranch, coverageIncomplete, o
         </div>
       )}
       {rows.length ? (
-        <ul className={styles.list} aria-label={`Descendants of ${selected.name}`} role="list">
+        <ul className={styles.list} aria-label={`Lineage of ${selected.name}`} role="list">
           {rows.map((branch) => <BranchRow key={branch.name} branch={branch} now={now} onJump={onJump} />)}
         </ul>
-      ) : <p className={styles.context} role="status">No known descendants.</p>}
+      ) : <p className={styles.context} role="status">No related branches in loaded history.</p>}
     </>
   );
 }

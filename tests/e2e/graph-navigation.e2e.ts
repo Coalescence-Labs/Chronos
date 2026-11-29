@@ -63,7 +63,7 @@ test("branch status traces a branch from the panel or phone sheet", async ({ pag
   const close = panel.getByRole("button", { name: "Close branches" });
   await expect(close).toBeFocused();
   const compare = panel.getByRole("button", { name: "Compare with main", exact: true });
-  await expect(panel).toContainText("No known descendants.");
+  await expect(panel.getByRole("list", { name: "Lineage of main" }).getByRole("button", { name: "Trace develop" })).toBeVisible();
   await compare.click();
   const picker = page.getByRole("dialog", { name: "Comparison branch" });
   await expect(picker.getByRole("combobox")).toBeFocused();
@@ -71,11 +71,12 @@ test("branch status traces a branch from the panel or phone sheet", async ({ pag
   await expect(picker).toBeHidden();
   await expect(compare).toBeFocused();
   await compare.click();
-  await picker.getByRole("combobox").fill("open edges");
-  await picker.getByRole("option", { name: "feature/open-edges", exact: true }).click();
-  await expect(panel.getByRole("button", { name: "Compare with feature/open-edges" })).toBeFocused();
-  await expect(panel.getByRole("button", { name: "Trace feature/open-edges", exact: true })).toHaveCount(0);
-  const branch = panel.getByRole("button", { name: "Trace feature/perf-budget", exact: true });
+  await picker.getByRole("combobox").fill("perf budget");
+  await picker.getByRole("combobox").press("Enter");
+  await expect(panel.getByRole("button", { name: "Compare with feature/perf-budget" })).toBeFocused();
+  await expect(panel.getByRole("button", { name: "Trace feature/perf-budget", exact: true })).toHaveCount(0);
+  await expect(panel.getByRole("list", { name: "Lineage of feature/perf-budget" }).getByRole("button", { name: "Trace main" })).toBeVisible();
+  const branch = panel.getByRole("button", { name: "Trace feature/open-edges", exact: true });
   await expect(branch).toBeVisible();
   if (isMobile) await branch.tap();
   else await branch.click();

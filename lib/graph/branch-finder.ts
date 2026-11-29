@@ -47,7 +47,7 @@ export function branchPrefix(name: string): string | null {
   return slash > 0 ? name.slice(0, slash + 1) : null;
 }
 
-type FinderBranch = Pick<ActiveBranch, "name" | "kind">;
+export type FinderBranch = Pick<ActiveBranch, "name" | "kind">;
 
 export interface BranchGroup<T extends FinderBranch = ActiveBranch> {
   key: string;

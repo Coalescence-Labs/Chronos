@@ -30,13 +30,9 @@ export interface ComparisonBranch {
   kind: ActiveBranchKind;
 }
 
-export interface DescendantStatus {
-  name: string;
-  sha: string;
-  tip: CommitNode;
-  ahead: NonNullable<BranchDelta>;
-  stale: boolean;
-}
+type BranchCounts = Pick<BranchStatus, "ahead" | "behind">;
+type CountedBranch = BranchCounts & { exclusivePrefix: boolean };
+export type LineageStatus = Pick<BranchStatus, "name" | "sha" | "tip" | "stale"> & BranchCounts;
 
 export function indexBranchComparison(history: RepoHistory, defaultBranch?: string) {
   const commits = commitIndex(history.commits);
@@ -72,14 +68,14 @@ export function indexBranchComparison(history: RepoHistory, defaultBranch?: stri
   const choices = [...refs.values()].sort((a, b) =>
     rank[a.kind] - rank[b.kind] || dates.get(b.sha)! - dates.get(a.sha)! || a.name.localeCompare(b.name),
   );
-  const recent = new Map<string, ReturnType<typeof compareBranchDescendants>>();
+  const recent = new Map<string, ReturnType<typeof compareBranchLineage>>();
   return {
     choices,
     defaultChoice: (defaultName ? refs.get(defaultName) : undefined) ?? choices[0],
     choice: (name: string) => refs.get(name),
     compare(baseSha: string) {
       const cached = recent.get(baseSha);
-      const comparison = cached ?? compareBranchDescendants(choices, commits, children, baseSha);
+      const comparison = cached ?? compareBranchLineage(choices, commits, children, baseSha);
       if (commits.size <= COMPARISON_CACHE_MAX_COMMITS && choices.length <= COMPARISON_CACHE_MAX_REFS) {
         recent.delete(baseSha);
         if (recent.size >= COMPARISON_CACHE_LIMIT) recent.delete(recent.keys().next().value!);
@@ -90,12 +86,12 @@ export function indexBranchComparison(history: RepoHistory, defaultBranch?: stri
   };
 }
 
-function walkFrom(start: string, next: (sha: string) => readonly string[] | undefined, shared?: ReadonlySet<string>) {
+function walkFrom(starts: Iterable<string>, next: (sha: string) => readonly string[] | undefined) {
   const seen = new Set<string>();
-  const stack = [start];
+  const stack = [...starts];
   while (stack.length) {
     const sha = stack.pop()!;
-    if (seen.has(sha) || shared?.has(sha)) continue;
+    if (seen.has(sha)) continue;
     seen.add(sha);
     const neighbors = next(sha);
     if (neighbors) for (const neighbor of neighbors) stack.push(neighbor);
@@ -103,45 +99,75 @@ function walkFrom(start: string, next: (sha: string) => readonly string[] | unde
   return seen;
 }
 
-function compareBranchDescendants(
+function summarizeWalk(
+  visited: ReadonlySet<string>,
+  parentsOf: (sha: string) => readonly string[] | undefined,
+  base?: ReadonlySet<string>,
+) {
+  let shared = 0;
+  let incomplete = false;
+  let terminal: string | null | undefined;
+  for (const sha of visited) {
+    if (base?.has(sha)) shared++;
+    const parents = parentsOf(sha);
+    if (!parents?.length) terminal = terminal === undefined ? sha : null;
+    if (!parents) incomplete = true;
+  }
+  return { size: visited.size, incomplete, terminal, shared };
+}
+
+function compareBranchLineage(
   choices: readonly ComparisonBranch[],
   commits: ReadonlyMap<string, CommitNode>,
   children: ReadonlyMap<string, readonly string[]>,
   baseSha: string,
 ) {
-  const descendants = walkFrom(baseSha, (sha) => children.get(sha));
-  descendants.delete(baseSha);
-  const branches = choices.filter((branch) => descendants.has(branch.sha));
+  const parentsOf = (sha: string) => commits.get(sha)?.parents;
+  const baseAncestors = walkFrom([baseSha], parentsOf);
+  // Every tip reached from a base ancestor has a proven connection to the base.
+  const lineage = walkFrom(baseAncestors, (sha) => children.get(sha));
+  const branches = choices.filter((branch) => branch.sha !== baseSha && lineage.has(branch.sha));
   const branchTips = new Set(branches.map((branch) => branch.sha));
-  const shared = walkFrom(baseSha, (sha) => commits.get(sha)?.parents);
-  let completeBase = true;
-  for (const sha of shared) {
-    if (!commits.has(sha)) {
-      completeBase = false;
-      break;
-    }
+  const base = summarizeWalk(baseAncestors, parentsOf);
+  const baseDistances = new Map<string, number>();
+  let ancestor = baseSha;
+  while (!baseDistances.has(ancestor)) {
+    baseDistances.set(ancestor, baseDistances.size);
+    const parents = parentsOf(ancestor);
+    if (parents?.length !== 1) break;
+    ancestor = parents[0]!;
   }
-  const counts = new Map<string, NonNullable<BranchDelta>>();
-  const remember = (sha: string, ahead: NonNullable<BranchDelta>) => {
+  const counts = new Map<string, CountedBranch>();
+  const remember = (sha: string, deltas: CountedBranch) => {
     counts.delete(sha);
     if (counts.size >= COUNT_CACHE_LIMIT) counts.delete(counts.keys().next().value!);
-    counts.set(sha, ahead);
-    return ahead;
+    counts.set(sha, deltas);
+    return deltas;
   };
 
-  function countUncached(sha: string): NonNullable<BranchDelta> {
-    const exclusive = walkFrom(sha, (commit) => commits.get(commit)?.parents, shared);
-    let count = 0;
-    let exactCount = true;
-    for (const commit of exclusive) {
-      if (completeBase || descendants.has(commit)) count++;
-      else exactCount = false;
-      if (!commits.has(commit)) exactCount = false;
+  function countUncached(sha: string): CountedBranch {
+    const distance = baseDistances.get(sha);
+    if (distance !== undefined) {
+      return {
+        ahead: exact(0),
+        behind: exact(distance),
+        exclusivePrefix: !base.incomplete || distance === 0 || typeof base.terminal === "string",
+      };
     }
-    return exactCount ? exact(count) : { count, kind: "lower-bound" };
+
+    const visited = walkFrom([sha], parentsOf);
+    const walk = summarizeWalk(visited, parentsOf, baseAncestors);
+    const reachesBase = visited.has(baseSha);
+    const baseReaches = baseAncestors.has(sha);
+    const sharedBoundary = walk.incomplete && typeof walk.terminal === "string" && walk.terminal === base.terminal;
+    return {
+      ahead: exclusiveCount(walk, base, walk.shared, baseReaches ? "ancestor" : reachesBase ? "descendant" : "unknown", sharedBoundary),
+      behind: exclusiveCount(base, walk, walk.shared, reachesBase ? "ancestor" : baseReaches ? "descendant" : "unknown", sharedBoundary),
+      exclusivePrefix: !base.incomplete || reachesBase || sharedBoundary,
+    };
   }
 
-  function countAhead(sha: string): NonNullable<BranchDelta> {
+  function countBranch(sha: string): CountedBranch {
     const cached = counts.get(sha);
     if (cached) return remember(sha, cached);
 
@@ -149,35 +175,36 @@ function compareBranchDescendants(
     // counts at neighboring branch tips, shared forks, and merges.
     const prefix: string[] = [];
     let boundary = sha;
-    while (!shared.has(boundary) && !counts.has(boundary)) {
-      const parents = commits.get(boundary)?.parents;
+    while (!baseAncestors.has(boundary) && !counts.has(boundary)) {
+      const parents = parentsOf(boundary);
       if (parents?.length !== 1) break;
       if (prefix.length >= commits.size) return remember(sha, countUncached(sha));
       prefix.push(boundary);
       boundary = parents[0]!;
     }
 
-    const suffix = shared.has(boundary)
-      ? exact(0)
-      : counts.get(boundary) ?? remember(boundary, countUncached(boundary));
-    let { count, kind } = suffix;
+    const suffix = counts.get(boundary) ?? remember(boundary, countUncached(boundary));
+    let { ahead } = suffix;
+    const { behind, exclusivePrefix } = suffix;
     for (let i = prefix.length - 1; i >= 0; i--) {
       const commit = prefix[i]!;
-      if (completeBase || descendants.has(commit)) count++;
-      else kind = "lower-bound";
+      ahead = exclusivePrefix
+        ? ahead && { ...ahead, count: ahead.count + 1 }
+        : ahead?.count ? { count: ahead.count, kind: "lower-bound" } : null;
       if (branchTips.has(commit) || (children.get(commit)?.length ?? 0) > 1) {
-        remember(commit, { count, kind });
+        remember(commit, { ahead, behind, exclusivePrefix });
       }
     }
-    return { count, kind };
+    return { ahead, behind, exclusivePrefix };
   }
 
   return {
     count: branches.length,
-    rows(offset: number, limit: number, now: number): DescendantStatus[] {
+    rows(offset: number, limit: number, now: number): LineageStatus[] {
       return branches.slice(offset, offset + limit).map(({ name, sha }) => {
-        const tip = commits.get(sha)!;
-        return { name, sha, tip, stale: now - Date.parse(tip.date) > 30 * DAY_MS, ahead: countAhead(sha) };
+        const tip = commits.get(sha);
+        const { ahead, behind } = countBranch(sha);
+        return { name, sha, tip, stale: tip !== undefined && now - Date.parse(tip.date) > 30 * DAY_MS, ahead, behind };
       });
     },
   };
@@ -237,8 +264,8 @@ function exact(count: number): NonNullable<BranchDelta> {
 }
 
 function exclusiveCount(
-  walk: Ancestry,
-  opposite: Ancestry,
+  walk: Pick<Ancestry, "size" | "incomplete">,
+  opposite: Pick<Ancestry, "incomplete">,
   shared: number,
   relation: "ancestor" | "descendant" | "unknown",
   sharedBoundary: boolean,
