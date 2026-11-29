@@ -386,7 +386,10 @@ export function GraphView({
   useEffect(() => {
     if (!selectedSha && !tracedTip && !expandedSha) return;
     const onKey = (event: KeyboardEvent) => {
-      if (event.key !== "Escape") return;
+      if (event.key !== "Escape" || event.defaultPrevented) return;
+      // Handled: this Escape cleared the graph, so outer layers (the open
+      // Agent pane) leave it alone; the next Escape reaches them.
+      event.preventDefault();
       setTracedTip(null);
       setExpandedSha(null);
       onSelect?.(null);

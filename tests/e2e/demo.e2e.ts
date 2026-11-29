@@ -610,3 +610,22 @@ test("guest theme control is one trigger left of Sign in; a pick closes it", asy
   await expect(trigger).toBeFocused();
   await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
 });
+
+test("Escape clears the graph first, then closes Agent", async ({ page, isMobile }) => {
+  test.skip(isMobile, "desktop Agent pane");
+  await page.goto("/demo");
+  await page.getByRole("button", { name: "Open Chronos Agent" }).click();
+  const minimize = page.getByRole("button", { name: "Minimize Agent" });
+  await expect(minimize).toBeVisible();
+  const chip = page.getByRole("group", { name: "Active branches" }).getByRole("button", { name: "develop", exact: true });
+  await chip.click();
+  await expect(chip).toHaveAttribute("aria-pressed", "true");
+
+  await page.locator("h1").click();
+  await page.keyboard.press("Escape");
+  await expect(chip).toHaveAttribute("aria-pressed", "false");
+  await expect(minimize).toBeVisible(); // Agent stays open
+
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("button", { name: "Open Chronos Agent" })).toBeVisible();
+});

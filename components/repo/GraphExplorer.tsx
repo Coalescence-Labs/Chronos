@@ -170,10 +170,12 @@ export function GraphExplorer({
 
   const focusedBranch = useMemo((): AgentBranchFocus | null => {
     if (!tracedTip) return null;
-    const { lineBySha } = attributeBranches(view, layout);
+    // Same attribution as the graph (default branch claims shared history
+    // first), so "focused" names the branch the user actually sees traced.
+    const { lineBySha } = attributeBranches(view, layout, defaultBranch);
     const line = lineBySha.get(tracedTip);
     return line ? { name: line.name, tipSha: line.tipSha } : null;
-  }, [tracedTip, view, layout]);
+  }, [tracedTip, view, layout, defaultBranch]);
 
   // Layout cost (COA-98): report once per size bucket reached this mount — as a
   // live repo streams in (100 → 2k → …) we capture cost at each scale, and for

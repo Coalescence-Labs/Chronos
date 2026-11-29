@@ -72,7 +72,9 @@ export function RepoAgentChrome({
   useEffect(() => {
     if (!desktopOpen) return;
     const onKey = (event: globalThis.KeyboardEvent) => {
-      if (event.key !== "Escape") return;
+      // Skip an Escape something inside already handled (the graph clearing
+      // a trace or selection, the branch finder closing): one press, one job.
+      if (event.key !== "Escape" || event.defaultPrevented) return;
       event.preventDefault();
       onDesktopOpenChange(false);
     };
