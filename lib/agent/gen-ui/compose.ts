@@ -1,4 +1,5 @@
 import type { RepoHistory } from "@/lib/graph";
+import { resolveBranchTarget } from "@/lib/graph/lines";
 import { parseAgentGenUiPayload, sanitizeAgentGenUiParts } from "./sanitize";
 import type { AgentGenUiInlinePart, AgentGenUiPart } from "./types";
 
@@ -9,13 +10,12 @@ const ISO_DATE_RE = /\b(\d{4}-\d{2}-\d{2})\b/g;
 
 function indexHistory(history?: RepoHistory | null): {
   shaPrefix: Map<string, string>;
-  branches: Map<string, string>;
+  history?: RepoHistory | null;
   tags: Map<string, string>;
 } {
   const shaPrefix = new Map<string, string>();
-  const branches = new Map<string, string>();
   const tags = new Map<string, string>();
-  if (!history) return { shaPrefix, branches, tags };
+  if (!history) return { shaPrefix, tags };
 
   for (const commit of history.commits) {
     const full = commit.sha.toLowerCase();
@@ -26,10 +26,9 @@ function indexHistory(history?: RepoHistory | null): {
     }
   }
   for (const ref of history.refs) {
-    if (ref.type === "branch") branches.set(ref.name.toLowerCase(), ref.sha.toLowerCase());
     if (ref.type === "tag") tags.set(ref.name.toLowerCase(), ref.sha.toLowerCase());
   }
-  return { shaPrefix, branches, tags };
+  return { shaPrefix, history, tags };
 }
 
 function resolveToken(
@@ -44,9 +43,9 @@ function resolveToken(
   if (fullSha) {
     return { type: "commit", sha: fullSha, label: fullSha.slice(0, 7) };
   }
-  const tipSha = index.branches.get(lower);
-  if (tipSha) {
-    return { type: "branch", name: trimmed, tipSha };
+  const branch = index.history && resolveBranchTarget(index.history, trimmed);
+  if (branch) {
+    return { type: "branch", name: branch.name, tipSha: branch.tipSha };
   }
   // Also match branch names that appear without being in refs (feature/… in prose).
   if (/^(?:feature|bugfix|hotfix|release|chore|docs|perf|refactor|test|ci)\/[\w./+-]+$/i.test(trimmed)) {

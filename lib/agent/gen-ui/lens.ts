@@ -1,4 +1,5 @@
 import type { RepoHistory } from "@/lib/graph";
+import { resolveBranchTarget } from "@/lib/graph/lines";
 import type { AgentGenUiPart, AgentLensTargets } from "./types";
 
 const MAX_LENS_SHAS = 12;
@@ -58,10 +59,14 @@ export function extractAgentLensTargets(
       case "commit":
         addSha(part.sha);
         break;
-      case "branch":
+      case "branch": {
         if (branchSet.size < MAX_LENS_BRANCHES) branchSet.add(part.name);
-        addSha(part.tipSha);
+        if (part.tipSha) {
+          const branch = history && resolveBranchTarget(history, part.name, part.tipSha);
+          addSha(history ? branch?.tipSha : part.tipSha);
+        }
         break;
+      }
       case "tag":
         addSha(part.sha);
         break;
@@ -80,14 +85,8 @@ export function extractAgentLensTargets(
 
   for (const part of parts) walkInline(part);
 
-  // Ground branch names that appear in the answer against loaded refs → tip SHAs.
   if (history) {
-    for (const name of branchSet) {
-      const ref = history.refs.find(
-        (r) => r.type === "branch" && r.name.toLowerCase() === name.toLowerCase(),
-      );
-      if (ref) addSha(ref.sha);
-    }
+    for (const name of branchSet) addSha(resolveBranchTarget(history, name)?.tipSha);
   }
 
   return {

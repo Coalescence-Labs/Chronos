@@ -93,6 +93,7 @@ test("named jumps keep the identity and tip of a ref on another branch line", as
         { sha: "latest", name: "main", type: "branch" },
         { sha: "parked", name: "feature/parked", type: "branch" },
         { sha: "parked", name: "release/alias", type: "branch" },
+        { sha: "parked", name: "v1.0.0", type: "tag" },
       ],
     },
     nextPage: null,
@@ -117,4 +118,12 @@ test("named jumps keep the identity and tip of a ref on another branch line", as
   await expect(trace).toHaveText("Tracing release/alias");
   await expect(latest).toHaveAttribute("data-dimmed", "true");
   await expect(page.locator('[data-ref-type="branch"][data-traced]')).toHaveText("release/alias");
+
+  await page.getByRole("button", { name: "Search history" }).click();
+  await dialog.getByRole("combobox").fill("v1.0.0");
+  await dialog.getByRole("option", { name: /^v1\.0\.0/ }).click();
+  await expect(trace).toHaveText("Tracing from tag v1.0.0");
+  await expect(latest).toHaveAttribute("data-dimmed", "true");
+  await expect(parked).toHaveAttribute("aria-selected", "true");
+  await expect(page.locator('[data-ref-type="branch"][data-traced]')).toHaveCount(0);
 });

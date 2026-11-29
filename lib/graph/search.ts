@@ -1,13 +1,13 @@
 import { mergedBranchName } from "./lines";
 import type { CommitNode, RepoHistory } from "./types";
 
-export interface GraphSearchTarget {
-  sha: string;
-  kind: "commit" | "branch" | "tag";
-  name?: string;
-}
+export type GraphSearchTarget =
+  | { sha: string; kind: "commit" }
+  | { sha: string; kind: "branch" | "tag"; name: string };
 
-export interface GraphSearchResult extends GraphSearchTarget {
+export interface GraphSearchResult {
+  sha: string;
+  kind: GraphSearchTarget["kind"];
   id: string;
   label: string;
   author?: string;

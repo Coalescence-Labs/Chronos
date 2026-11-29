@@ -187,8 +187,8 @@ describe("GraphView accessibility", () => {
       <GraphView
         history={open}
         layout={layoutGraph(open)}
-        branchTrace={{ name: "feature/two", tipSha: "tip" }}
-        onBranchTraceChange={() => {}}
+        trace={{ kind: "branch", name: "feature/two", tipSha: "tip" }}
+        onTraceChange={() => {}}
       />,
     );
     const rail = html.slice(html.indexOf('aria-label="Active branches"'), html.indexOf('role="listbox"'));

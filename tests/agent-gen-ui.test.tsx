@@ -11,6 +11,7 @@ import {
   type AgentGenUiPart,
 } from "@/lib/agent/gen-ui";
 import { linear } from "@/tests/fixtures/history";
+import { resolveBranchTarget } from "@/lib/graph/lines";
 
 describe("agent gen-UI sanitize", () => {
   test("keeps typed primitives and drops unknown / hostile fields", () => {
@@ -46,6 +47,31 @@ describe("agent gen-UI sanitize", () => {
 });
 
 describe("agent gen-UI compose + lens", () => {
+  test("grounds case-sensitive branch names without combining aliases and SHAs", () => {
+    const upper = "aaa1111000000000000000000000000000000000";
+    const lower = "bbb2222000000000000000000000000000000000";
+    const base = linear(2);
+    const history = {
+      commits: [
+        { ...base.commits[0]!, sha: upper, parents: [lower] },
+        { ...base.commits[1]!, sha: lower },
+      ],
+      refs: [
+        { type: "branch" as const, name: "feature/API", sha: upper },
+        { type: "branch" as const, name: "feature/api", sha: lower },
+      ],
+    };
+    expect(resolveBranchTarget(history, "feature/api", lower.slice(0, 7))?.tipSha).toBe(lower);
+    expect(resolveBranchTarget(history, "feature/api", upper)).toBeUndefined();
+    expect(resolveBranchTarget(history, "feature/Api")).toBeUndefined();
+    expect(resolveBranchTarget({ ...history, refs: history.refs.slice(0, 1) }, "feature/Api")?.name).toBe("feature/API");
+
+    const parts = composeAgentAnswerParts("Review `feature/API`.", history);
+    expect(parts).toContainEqual({ type: "branch", name: "feature/API", tipSha: upper });
+    const lens = extractAgentLensTargets([{ type: "branch", name: "feature/api", tipSha: upper }], history);
+    expect(lens.shas).toEqual([lower]);
+  });
+
   test("lifts markdown bullets and backtick entities into parts", () => {
     const tip = "aabbccddeeff00112233445566778899aabbccdd";
     const base = linear(3);

@@ -7,14 +7,13 @@ import { CopyButton } from "@/components/ui/CopyButton";
 import { InspectionSurface } from "@/components/ui/InspectionSurface";
 import { layoutMsBucket, sizeBucket, track } from "@/lib/analytics";
 import type { SizeBucket } from "@/lib/analytics";
-import { attributeBranches, canApplyGlance, DEFAULT_MAX_LANES, layoutGraph } from "@/lib/graph";
-import type { AgentBranchFocus } from "@/lib/agent/chat-context";
+import { canApplyGlance, DEFAULT_MAX_LANES, layoutGraph } from "@/lib/graph";
 import {
   toggleAgentShaHighlight,
   toggleAgentTipHighlight,
 } from "@/lib/agent/gen-ui";
 import type { Capsule, GlanceResult, RepoHistory } from "@/lib/graph";
-import type { BranchTraceTarget } from "@/lib/graph/lines";
+import { resolveBranchTarget, type GraphTraceTarget } from "@/lib/graph/lines";
 import type { GraphSearchTarget } from "@/lib/graph/search";
 import type { GlanceWorkerClient } from "./glance-worker-client";
 import { AgentMark } from "@/components/agent/AgentMark";
@@ -82,7 +81,7 @@ export function GraphExplorer({
   refreshing = false,
 }: GraphExplorerProps) {
   const [selectedSha, setSelectedSha] = useState<string | null>(null);
-  const [branchTrace, setBranchTrace] = useState<BranchTraceTarget | null>(null);
+  const [trace, setTrace] = useState<GraphTraceTarget | null>(null);
   const [jumpTarget, setJumpTarget] = useState<{ sha: string; sequence: number; focus: boolean }>();
   const jumpSequence = useRef(0);
   const [branchesOpen, setBranchesOpen] = useState(false);
@@ -181,19 +180,11 @@ export function GraphExplorer({
   if (seenRepoKey !== repoKey) {
     setSeenRepoKey(repoKey);
     setSelectedSha(null);
-    setBranchTrace(null);
+    setTrace(null);
     setLensShas([]);
     setJumpTarget(undefined);
     setBranchesOpen(false);
   }
-
-  const focusedBranch = useMemo((): AgentBranchFocus | null => {
-    if (!branchTrace) return null;
-    if (branchTrace.name) return { name: branchTrace.name, tipSha: branchTrace.tipSha };
-    const { lineBySha } = attributeBranches(view, layout, defaultBranch);
-    const line = lineBySha.get(branchTrace.tipSha);
-    return line ? { name: line.name, tipSha: line.tipSha } : null;
-  }, [branchTrace, view, layout, defaultBranch]);
 
   // Layout cost (COA-98): report once per size bucket reached this mount — as a
   // live repo streams in (100 → 2k → …) we capture cost at each scale, and for
@@ -232,12 +223,13 @@ export function GraphExplorer({
     [view, selectedSha],
   );
 
-  const jumpToGraph = ({ sha, kind, name }: GraphSearchTarget, focus: boolean) => {
+  const jumpToGraph = (target: GraphSearchTarget, focus: boolean) => {
+    const { sha, kind } = target;
     if (glance && (busy || !layout.placements.some((placed) => placed.sha === sha))) {
       setGlance(false);
     }
     setSelectedSha(kind === "branch" ? null : sha);
-    setBranchTrace(kind === "commit" ? null : { tipSha: sha, name });
+    setTrace(target.kind === "commit" ? null : { kind: target.kind, tipSha: sha, name: target.name });
     setLensShas([]);
     setJumpTarget({ sha, sequence: ++jumpSequence.current, focus });
   };
@@ -250,7 +242,7 @@ export function GraphExplorer({
       defaultBranch={defaultBranch}
       repoPrivate={repoPrivate}
       selectedSha={selectedSha}
-      focusedBranch={focusedBranch}
+      focusedBranch={trace?.kind === "branch" ? { name: trace.name, tipSha: trace.tipSha } : null}
       desktopOpen={repoPrivate ? false : desktopAgentOpen}
       onDesktopOpenChange={(open) => {
         if (repoPrivate) return;
@@ -260,11 +252,8 @@ export function GraphExplorer({
         setLensShas(lens?.shas ?? []);
         // Sync with existing focus when the answer names a single grounded branch tip.
         if (lens?.branches.length === 1) {
-          const name = lens.branches[0]!;
-          const ref = view.refs.find(
-            (r) => r.type === "branch" && r.name.toLowerCase() === name.toLowerCase(),
-          );
-          if (ref) setBranchTrace({ tipSha: ref.sha, name: ref.name });
+          const branch = resolveBranchTarget(history, lens.branches[0]!);
+          if (branch) setTrace(branch);
         }
       }}
       onCommitActivate={(sha) => {
@@ -274,13 +263,11 @@ export function GraphExplorer({
         setLensShas(next ? [next] : []);
       }}
       onBranchActivate={(name, tipSha) => {
-        const ref = view.refs.find((r) => r.type === "branch" && r.name.toLowerCase() === name.toLowerCase());
-        const resolved = tipSha ?? ref?.sha;
-        if (!resolved) return;
-        const branchName = ref?.name ?? name;
-        const activeTip = branchTrace?.name === branchName ? branchTrace.tipSha : null;
-        const next = toggleAgentTipHighlight(activeTip, resolved);
-        setBranchTrace(next ? { tipSha: next, name: branchName } : null);
+        const branch = resolveBranchTarget(history, name, tipSha);
+        if (!branch) return;
+        const activeTip = trace?.kind === "branch" && trace.name === branch.name ? trace.tipSha : null;
+        const next = toggleAgentTipHighlight(activeTip, branch.tipSha);
+        setTrace(next ? branch : null);
         setLensShas(next ? [next] : []);
       }}
     >
@@ -387,8 +374,8 @@ export function GraphExplorer({
         reflowing={reflowing}
         selectedSha={selectedSha}
         onSelect={selectFromGraph}
-        branchTrace={branchTrace}
-        onBranchTraceChange={setBranchTrace}
+        trace={trace}
+        onTraceChange={setTrace}
         lensShas={lensShas}
         onNearEnd={onNearEnd}
         defaultBranch={defaultBranch}
