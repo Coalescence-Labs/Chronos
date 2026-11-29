@@ -231,7 +231,9 @@ export function ActiveBranchRail({ branches, tracedTip = null, onActivate }: Act
   const activeBranch = flat[activeIndex];
 
   // Sits just inside the card: a --space-2 gap below the rail's bottom
-  // border, right edge flush with the rail's content edge ("+N more").
+  // border. Over a docked commit inspector it matches that column, inset by
+  // the rail's padding on both sides; otherwise it's flush with "+N more"
+  // and never wider than the rail's content box.
   const position = useCallback(() => {
     const finder = finderRef.current;
     const rail = railRef.current;
@@ -239,20 +241,29 @@ export function ActiveBranchRail({ branches, tracedTip = null, onActivate }: Act
     const gap = tokenPx("--space-2", 8);
     const railRect = rail.getBoundingClientRect();
     const railStyle = getComputedStyle(rail);
+    const inset = parseFloat(railStyle.paddingRight);
     const contentLeft = railRect.left + parseFloat(railStyle.paddingLeft);
-    const contentRight = railRect.right - parseFloat(railStyle.paddingRight);
-    const anchorRight = moreRef.current?.offsetWidth
-      ? moreRef.current.getBoundingClientRect().right
-      : contentRight;
-    // Never wider than the rail's content box, so narrow phones keep it
-    // inside the card edge to edge.
-    const width = Math.min(340, anchorRight - contentLeft);
+    const contentRight = railRect.right - inset;
+
+    let left: number;
+    let right: number;
+    const dock = rail.parentElement?.querySelector<HTMLElement>(
+      '[role="complementary"][data-open="true"]',
+    );
+    const dockRect = dock && getComputedStyle(dock).position !== "fixed" ? dock.getBoundingClientRect() : null;
+    if (dockRect && dockRect.width > inset * 4) {
+      left = dockRect.left + inset;
+      right = dockRect.right - inset;
+    } else {
+      right = moreRef.current?.offsetWidth ? moreRef.current.getBoundingClientRect().right : contentRight;
+      left = Math.max(contentLeft, right - 340);
+    }
+
     const top = railRect.bottom + gap;
-    const right = window.innerWidth - anchorRight;
     const style: CSSProperties = {
       top: `${top}px`,
-      right: `${right}px`,
-      width: `${width}px`,
+      right: `${window.innerWidth - right}px`,
+      width: `${right - left}px`,
       maxHeight: `${Math.max(0, window.innerHeight - top - gap)}px`,
     };
     Object.assign(finder.style, style);

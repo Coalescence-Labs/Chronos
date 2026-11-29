@@ -180,6 +180,33 @@ test("active branches fit one line; the finder filters, traces and closes cleanl
   expect(apiCalls).toBe(0);
 });
 
+test("the branch finder centres over a docked commit inspector (COA-811)", async ({ page, isMobile }) => {
+  test.skip(isMobile, "phone inspector is a bottom sheet");
+  await page.goto("/demo");
+  await page.getByText("Release v0.3.0", { exact: true }).click();
+  const inspector = page.getByRole("complementary", { name: /Commit/ });
+  // Let the dock finish opening before the finder measures it.
+  let lastWidth = -1;
+  await expect
+    .poll(async () => {
+      const width = (await inspector.boundingBox())!.width;
+      const settled = width > 200 && Math.abs(width - lastWidth) < 0.5;
+      lastWidth = width;
+      return settled;
+    })
+    .toBe(true);
+  await page.locator("h1").click();
+  await page.keyboard.press("/");
+  const finder = page.getByRole("dialog", { name: "Find an active branch" });
+  await expect(finder).toBeVisible();
+  const dock = (await inspector.boundingBox())!;
+  const panel = (await finder.boundingBox())!;
+  const leftInset = panel.x - dock.x;
+  const rightInset = dock.x + dock.width - (panel.x + panel.width);
+  expect(Math.abs(leftInset - rightInset)).toBeLessThanOrEqual(1);
+  expect(leftInset).toBeGreaterThan(0);
+});
+
 test("commit rows honor saved metadata preferences after reload", async ({ page }) => {
   await page.goto("/demo");
   const row = page.getByRole("option").filter({ hasText: "Release v0.3.0" });
