@@ -66,7 +66,9 @@
      create a stacking context and trap the phone commit sheet under the
      Graph/Agent tab bar. */
   position: relative;
-  transition: box-shadow var(--duration-slow) var(--ease-out);
+  transition:
+    box-shadow var(--duration-slow) var(--ease-out),
+    padding-inline-end var(--duration-slow) var(--ease-out);
 }
 
 /* Edge between the graph and the open Agent pane. */
@@ -1090,6 +1092,13 @@
 @media (min-width: 701px) {
   .desktopStage {
     flex-direction: row;
+  }
+
+  /* The shell drops its right gutter while Agent is open (the pane runs to
+     the viewport edge); restore the same gutter between the card and the
+     seam so both sides of the graph stay symmetric. */
+  .chrome[data-agent-open="true"] .graphSurface {
+    padding-inline-end: var(--space-5);
   }
 
   .agentPane {
