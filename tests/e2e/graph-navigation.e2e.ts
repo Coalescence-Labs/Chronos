@@ -9,7 +9,9 @@ test("search jumps to a commit hidden by Glance", async ({ page, isMobile }) => 
   const search = page.getByRole("button", { name: "Search history" });
   if (isMobile) await search.tap();
   else await page.keyboard.press("Control+k");
-  const dialog = page.getByRole("dialog", { name: "Search history" });
+  const dialog = isMobile
+    ? page.getByRole("dialog", { name: "Search history" })
+    : page.getByRole("complementary", { name: "Search history" });
   const input = dialog.getByRole("combobox");
   await expect(input).toBeFocused();
   await input.fill("Dashed stubs for unloaded parents");
@@ -26,11 +28,13 @@ test("search jumps to a commit hidden by Glance", async ({ page, isMobile }) => 
   await expect(page.getByRole("complementary", { name: /^Commit / })).toContainText("Dashed stubs for unloaded parents");
 });
 
-test("closing search returns focus to its opener", async ({ page }) => {
+test("closing search returns focus to its opener", async ({ page, isMobile }) => {
   await page.goto("/demo");
   const search = page.getByRole("button", { name: "Search history" });
   await search.click();
-  const dialog = page.getByRole("dialog", { name: "Search history" });
+  const dialog = isMobile
+    ? page.getByRole("dialog", { name: "Search history" })
+    : page.getByRole("complementary", { name: "Search history" });
   await dialog.getByRole("combobox").press("Escape");
   await expect(dialog).toBeHidden();
   await expect(search).toBeFocused();
@@ -95,7 +99,7 @@ test("branch status traces a branch from the panel or phone sheet", async ({ pag
   expect(apiCalls).toBe(0);
 });
 
-test("named jumps keep the identity and tip of a ref on another branch line", async ({ page }) => {
+test("named jumps keep the identity and tip of a ref on another branch line", async ({ page, isMobile }) => {
   await page.route("**/api/repo?**", (route) => route.fulfill({ json: {
     repo: { owner: "acme", repo: "alias", defaultBranch: "main" },
     history: {
@@ -116,7 +120,9 @@ test("named jumps keep the identity and tip of a ref on another branch line", as
   } }));
   await page.goto("/repo/acme/alias");
   await page.getByRole("button", { name: "Search history" }).click();
-  const dialog = page.getByRole("dialog", { name: "Search history" });
+  const dialog = isMobile
+    ? page.getByRole("dialog", { name: "Search history" })
+    : page.getByRole("complementary", { name: "Search history" });
   await dialog.getByRole("combobox").fill("feature/parked");
   await dialog.getByRole("option", { name: /^feature\/parked/ }).click();
   const trace = page.locator('[aria-live="polite"]').filter({ hasText: "Tracing" });

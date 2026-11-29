@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
 import { BranchStatusList } from "@/components/repo/BranchStatusList";
 import { applyGlance, type RepoHistory } from "@/lib/graph";
-import { branchStatus, indexBranchComparison } from "@/lib/graph/branch-status";
+import { branchStatus, describeDeltas, indexBranchComparison } from "@/lib/graph/branch-status";
 import { commit, linear } from "./fixtures/history";
 
 const NOW = Date.parse("2026-06-01T12:00:00Z");
@@ -230,4 +230,25 @@ test("lineage pages stay bounded for 1,500 branches and recent comparisons are r
   ]);
   for (const ref of named.slice(1, 3)) index.compare(ref.sha);
   expect(index.compare("c19999")).not.toBe(initial);
+});
+
+describe("delta labels", () => {
+  const text = (...args: Parameters<typeof describeDeltas>) => describeDeltas(...args).map((part) => part.text);
+
+  test("omit exact zeros and keep one format for counted sides", () => {
+    expect(text(exact(0), exact(3))).toEqual(["3 behind"]);
+    expect(text(exact(2), exact(0))).toEqual(["2 ahead"]);
+    expect(text(exact(2), exact(1_500))).toEqual(["2 ahead", "1,500 behind"]);
+    expect(text(lowerBound(1), exact(0))).toEqual(["1+ ahead"]);
+    expect(text(exact(0), exact(0))).toEqual(["Same history"]);
+  });
+
+  test("name an uncounted side instead of hiding it", () => {
+    expect(describeDeltas(null, lowerBound(1))).toEqual([
+      { text: "ahead unknown", unknown: true },
+      { text: "1+ behind" },
+    ]);
+    expect(text(lowerBound(0), exact(2))).toEqual(["ahead unknown", "2 behind"]);
+    expect(describeDeltas(null, null)).toEqual([{ text: "Counts need more history", unknown: true }]);
+  });
 });

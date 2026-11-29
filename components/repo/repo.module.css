@@ -208,7 +208,8 @@
 }
 
 .branchesButton:hover,
-.branchesButton[aria-expanded="true"] {
+.branchesButton[aria-expanded="true"],
+.refreshButton[aria-expanded="true"] {
   border-color: var(--accent);
   color: var(--fg);
 }

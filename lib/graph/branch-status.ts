@@ -34,6 +34,35 @@ type BranchCounts = Pick<BranchStatus, "ahead" | "behind">;
 type CountedBranch = BranchCounts & { exclusivePrefix: boolean };
 export type LineageStatus = Pick<BranchStatus, "name" | "sha" | "tip" | "stale"> & BranchCounts;
 
+export interface DeltaPart {
+  text: string;
+  /** Loaded history can't settle this side, so the count is withheld. */
+  unknown?: boolean;
+}
+
+/**
+ * One reading of a branch against its comparison: only the sides that
+ * differ, in a single format. An exact zero is omitted. A lower bound reads
+ * "3+". A side the loaded history can't count says so rather than vanishing,
+ * so "1+ behind" never hides an uncounted "ahead".
+ */
+export function describeDeltas(ahead: BranchDelta, behind: BranchDelta): DeltaPart[] {
+  const sides = [["ahead", ahead], ["behind", behind]] as const;
+  const parts: DeltaPart[] = [];
+  let unknown = 0;
+  for (const [direction, delta] of sides) {
+    if (delta === null || (delta.kind === "lower-bound" && delta.count === 0)) {
+      unknown++;
+      parts.push({ text: `${direction} unknown`, unknown: true });
+    } else if (delta.count > 0) {
+      const count = delta.count.toLocaleString("en-US");
+      parts.push({ text: `${count}${delta.kind === "lower-bound" ? "+" : ""} ${direction}` });
+    }
+  }
+  if (unknown === 2) return [{ text: "Counts need more history", unknown: true }];
+  return parts.length ? parts : [{ text: "Same history" }];
+}
+
 export function indexBranchComparison(history: RepoHistory, defaultBranch?: string) {
   const commits = commitIndex(history.commits);
   const children = new Map<string, string[]>();

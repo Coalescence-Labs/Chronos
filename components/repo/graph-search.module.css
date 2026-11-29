@@ -22,8 +22,7 @@
 }
 
 .trigger:focus-visible,
-.close:focus-visible,
-.input:focus-visible {
+.close:focus-visible {
   outline: var(--focus-ring);
   outline-offset: 2px;
 }
@@ -64,7 +63,21 @@
   letter-spacing: var(--tracking-tight);
 }
 
+.finder {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-height: 0;
+}
+
+/* Docked: fill the panel body so the field stays put and the results scroll. */
+.finder.docked {
+  height: 100%;
+}
+
 .input {
+  flex-shrink: 0;
   width: 100%;
   min-height: var(--touch-target);
   padding: var(--space-2) var(--space-3);
@@ -76,11 +89,26 @@
   font-size: var(--text-base);
 }
 
+/* The field opens focused with a caret; a border shift is enough (forced
+   colors keep the system ring). */
+.input:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: 2px;
+}
+
+@media (forced-colors: none) {
+  .input:focus-visible {
+    border-color: var(--fg-muted);
+    outline: none;
+  }
+}
+
 .input::placeholder {
   color: var(--fg-muted);
 }
 
 .results {
+  flex: 1 1 auto;
   min-height: 0;
   margin: 0;
   padding: 0;

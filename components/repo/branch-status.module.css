@@ -268,4 +268,14 @@
 
 .stats {
   font-variant-numeric: tabular-nums;
+  color: var(--fg);
+}
+
+.separator {
+  margin-inline-end: var(--space-2);
+  color: var(--fg-muted);
+}
+
+.unknown {
+  color: var(--fg-muted);
 }

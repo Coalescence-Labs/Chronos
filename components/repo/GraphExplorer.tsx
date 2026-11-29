@@ -23,7 +23,7 @@ import {
   AGENT_PRIVATE_UI_HINT,
 } from "@/lib/agent/public-repo-copy";
 import { BranchStatusList } from "./BranchStatusList";
-import { GraphSearch } from "./GraphSearch";
+import { GraphSearch, GraphSearchFinder, SEARCH_LABEL, type GraphSearchDock } from "./GraphSearch";
 import styles from "./repo.module.css";
 
 /**
@@ -38,6 +38,8 @@ import styles from "./repo.module.css";
 
 const PHONE_MAX_LANES = 8;
 const PHONE_BREAKPOINT = 700;
+/** Below this width the inspection surface is a sheet, so search opens as a modal. */
+const SHEET_QUERY = "(max-width: 879px)";
 
 const NO_CAPSULES: Map<string, Capsule> = new Map();
 
@@ -84,9 +86,14 @@ export function GraphExplorer({
   const [trace, setTrace] = useState<GraphTraceTarget | null>(null);
   const [jumpTarget, setJumpTarget] = useState<{ sha: string; sequence: number; focus: boolean }>();
   const jumpSequence = useRef(0);
-  const [branchesOpen, setBranchesOpen] = useState(false);
-  const branchesId = useId();
+  const [panel, setPanel] = useState<"branches" | "search" | null>(null);
+  const branchesOpen = panel === "branches";
+  const searchOpen = panel === "search";
+  const panelId = useId();
   const branchesButtonRef = useRef<HTMLButtonElement>(null);
+  const searchButtonRef = useRef<HTMLButtonElement>(null);
+  const searchInputRef = useRef<HTMLInputElement>(null);
+  const searchReturnRef = useRef<HTMLElement | null>(null);
   const graphRef = useRef<HTMLDivElement>(null);
   const attachGraph = useCallback((element: HTMLDivElement | null) => {
     graphRef.current = element;
@@ -183,7 +190,7 @@ export function GraphExplorer({
     setTrace(null);
     setLensShas([]);
     setJumpTarget(undefined);
-    setBranchesOpen(false);
+    setPanel(null);
   }
 
   // Layout cost (COA-98): report once per size bucket reached this mount — as a
@@ -213,8 +220,34 @@ export function GraphExplorer({
 
   const selectFromGraph = useCallback((sha: string | null) => {
     setSelectedSha(sha);
-    if (sha) setBranchesOpen(false);
+    if (sha) setPanel(null);
   }, []);
+
+  const closeSearch = useCallback(() => {
+    setPanel(null);
+    const target = searchReturnRef.current?.isConnected ? searchReturnRef.current : searchButtonRef.current;
+    target?.focus({ preventScroll: true });
+    searchReturnRef.current = null;
+  }, []);
+
+  // Laptop: search docks in the inspection column, like Branches. Phones
+  // keep the modal, where the sheet would leave too little room.
+  const searchDock = useMemo<GraphSearchDock>(() => ({
+    open: searchOpen,
+    panelId,
+    show: (initiator) => {
+      if (window.matchMedia(SHEET_QUERY).matches) return false;
+      if (searchOpen) {
+        searchInputRef.current?.focus();
+        return true;
+      }
+      searchReturnRef.current = initiator;
+      setSelectedSha(null);
+      setPanel("search");
+      return true;
+    },
+    hide: closeSearch,
+  }), [searchOpen, panelId, closeSearch]);
   const selectedRefs = useMemo(
     () =>
       selectedSha
@@ -347,10 +380,10 @@ export function GraphExplorer({
             type="button"
             className={styles.branchesButton}
             aria-expanded={branchesOpen}
-            aria-controls={branchesId}
+            aria-controls={panelId}
             onClick={() => {
               setSelectedSha(null);
-              setBranchesOpen((open) => !open);
+              setPanel((open) => open === "branches" ? null : "branches");
             }}
           >
             Branches
@@ -359,8 +392,10 @@ export function GraphExplorer({
             key={repoKey}
             history={history}
             className={styles.refreshButton}
+            dock={searchDock}
+            triggerRef={searchButtonRef}
             onJump={(target) => {
-              setBranchesOpen(false);
+              setPanel(null);
               jumpToGraph(target, true);
             }}
           />
@@ -383,29 +418,42 @@ export function GraphExplorer({
         aside={
           <InspectionSurface
             docked
-            id={branchesId}
-            open={branchesOpen || selected !== undefined}
+            id={panelId}
+            open={panel !== null || selected !== undefined}
             focusOnOpen={branchesOpen}
-            closeLabel={branchesOpen ? "Close branches" : undefined}
+            closeLabel={branchesOpen ? "Close branches" : searchOpen ? "Close search" : undefined}
             onClose={() => {
-              if (branchesOpen) {
-                setBranchesOpen(false);
+              if (searchOpen) {
+                closeSearch();
+              } else if (branchesOpen) {
+                setPanel(null);
                 branchesButtonRef.current?.focus();
               } else {
                 setSelectedSha(null);
                 graphRef.current?.focus({ preventScroll: true });
               }
             }}
-            title={branchesOpen ? "Branches" : selected ? `Commit ${selected.sha.slice(0, 7)}` : "Commit"}
+            title={branchesOpen ? "Branches" : searchOpen ? SEARCH_LABEL : selected ? `Commit ${selected.sha.slice(0, 7)}` : "Commit"}
           >
-            {branchesOpen ? (
+            {searchOpen ? (
+              <GraphSearchFinder
+                key={repoKey}
+                docked
+                history={history}
+                inputRef={searchInputRef}
+                onJump={(target) => {
+                  setPanel(null);
+                  jumpToGraph(target, true);
+                }}
+              />
+            ) : branchesOpen ? (
               <BranchStatusList
                 history={history}
                 defaultBranch={defaultBranch}
                 coverageIncomplete={referencesTruncated}
                 onJump={(sha, name) => {
-                  const sheet = window.matchMedia("(max-width: 879px)").matches;
-                  if (sheet) setBranchesOpen(false);
+                  const sheet = window.matchMedia(SHEET_QUERY).matches;
+                  if (sheet) setPanel(null);
                   jumpToGraph({ sha, kind: "branch", name }, sheet);
                 }}
               />

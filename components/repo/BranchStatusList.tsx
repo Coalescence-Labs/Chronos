@@ -1,7 +1,7 @@
 "use client";
 
 import { useId, useMemo, useState } from "react";
-import { indexBranchComparison, type BranchDelta, type LineageStatus } from "@/lib/graph/branch-status";
+import { describeDeltas, indexBranchComparison, type LineageStatus } from "@/lib/graph/branch-status";
 import { FINDER_RESULT_LIMIT } from "@/lib/graph/branch-finder";
 import type { RepoHistory } from "@/lib/graph";
 import { formatRelative } from "@/lib/relative-time";
@@ -15,10 +15,7 @@ interface BranchStatusListProps {
   onJump: (sha: string, name: string) => void;
 }
 
-function formatDelta(delta: BranchDelta, direction: "ahead" | "behind") {
-  if (delta === null) return null;
-  return `${delta.kind === "lower-bound" ? "≥" : ""}${delta.count.toLocaleString()} ${direction}`;
-}
+const UNKNOWN_HINT = "Not enough history is loaded to count this side";
 
 function BranchRow({ branch, now, onJump }: {
   branch: LineageStatus;
@@ -28,8 +25,7 @@ function BranchRow({ branch, now, onJump }: {
   const descriptionId = useId();
   const { tip } = branch;
   const date = Date.parse(tip?.date ?? "");
-  const ahead = formatDelta(branch.ahead, "ahead");
-  const behind = formatDelta(branch.behind, "behind");
+  const deltas = describeDeltas(branch.ahead, branch.behind);
   return (
     <li className={styles.row} data-stale={branch.stale || undefined}>
       {tip ? (
@@ -49,8 +45,12 @@ function BranchRow({ branch, now, onJump }: {
           {tip?.author && <span>{tip.author}</span>}
         </span>
         <span className={styles.stats}>
-          {ahead && <span>{ahead}</span>}
-          {behind && <span>{behind}</span>}
+          {deltas.map(({ text, unknown }, i) => (
+            <span key={text}>
+              {i > 0 && <span className={styles.separator} aria-hidden="true">·</span>}
+              <span className={unknown ? styles.unknown : undefined} title={unknown ? UNKNOWN_HINT : undefined}>{text}</span>
+            </span>
+          ))}
         </span>
       </div>
     </li>
