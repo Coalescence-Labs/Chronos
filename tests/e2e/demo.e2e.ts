@@ -12,8 +12,8 @@ test("the demo repo renders and inspects without any network", async ({ page, is
   await page.goto("/demo");
   const graph = page.getByRole("listbox", { name: "Commit graph, 40 commits" });
   await expect(graph).toBeVisible();
-  await expect(graph.getByRole("button", { name: "Trace main", exact: true })).toBeVisible();
-  await expect(graph.getByRole("button", { name: "Trace develop", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Trace main", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Trace develop", exact: true })).toBeVisible();
 
   // The message/hash side of a row opens the commit view (the graph side traces).
   const message = page.getByText("Release v0.3.0", { exact: true });
@@ -27,15 +27,15 @@ test("the demo repo renders and inspects without any network", async ({ page, is
 test("desktop Agent narrows the graph without moving its left edge", async ({ page, isMobile }) => {
   test.skip(isMobile, "phone uses separate Graph and Agent tabs");
   await page.goto("/demo");
-  const graph = page.getByRole("listbox", { name: /commit graph/i });
   const repoName = page.getByRole("heading", { level: 1 });
-  const before = (await graph.boundingBox())!;
+  const viewport = page.locator("[data-graph-viewport]");
+  const before = (await viewport.boundingBox())!;
   const titleBefore = (await repoName.boundingBox())!;
   await page.getByRole("button", { name: "Open Chronos Agent" }).click();
   const agent = page.getByRole("button", { name: "Minimize Agent" }).locator("xpath=ancestor::aside");
   await expect(agent).toBeVisible();
   const panel = (await agent.boundingBox())!;
-  const after = (await graph.boundingBox())!;
+  const after = (await viewport.boundingBox())!;
   expect(after.x).toBeCloseTo(before.x, 0);
   expect((await repoName.boundingBox())!.x).toBeCloseTo(titleBefore.x, 0);
   expect(after.width).toBeLessThan(before.width);
@@ -58,8 +58,8 @@ for (const viewport of [{ width: 1000, height: 510 }, { width: 720, height: 600 
     await expect(page).toHaveURL(/\/$/);
     await page.goBack();
     await expect(page).toHaveURL(/\/demo$/);
-    const graph = page.getByRole("listbox", { name: /commit graph/i });
-    await expect(graph).toBeVisible();
+    const scrollArea = page.locator("[data-graph-viewport]");
+    await expect(scrollArea).toBeVisible();
     await expect(page.locator("aside")).toHaveCount(0);
 
     await page.getByRole("button", { name: "Open Chronos Agent" }).click();
@@ -68,7 +68,7 @@ for (const viewport of [{ width: 1000, height: 510 }, { width: 720, height: 600 
     // Let the flex-basis transition settle before measuring.
     await expect.poll(async () => (await agent.boundingBox())!.width).toBeGreaterThan(viewport.width * 0.3);
     const panel = (await agent.boundingBox())!;
-    const g = (await graph.boundingBox())!;
+    const g = (await scrollArea.boundingBox())!;
     expect(g.x + g.width).toBeLessThanOrEqual(panel.x);
     expect(panel.x + panel.width).toBeLessThanOrEqual(viewport.width + 1);
     expect(panel.y + panel.height).toBeGreaterThan(viewport.height - 80);
@@ -80,7 +80,7 @@ for (const viewport of [{ width: 1000, height: 510 }, { width: 720, height: 600 
     await page.getByRole("button", { name: "Minimize Agent" }).click();
     await expect(page.getByRole("button", { name: "Open Chronos Agent" })).toBeVisible();
     await expect(agent).toBeHidden();
-    await expect.poll(async () => (await graph.boundingBox())!.width).toBeGreaterThan(viewport.width * 0.85);
+    await expect.poll(async () => (await scrollArea.boundingBox())!.width).toBeGreaterThan(viewport.width * 0.85);
   });
 }
 
@@ -93,7 +93,8 @@ test("desktop commit inspector docks in the graph card without moving lanes (COA
   const zoom = page.getByRole("button", { name: "Zoom in" });
   const nodeBefore = (await node.boundingBox())!;
   const rowBefore = (await row.boundingBox())!;
-  const graphBefore = (await graph.boundingBox())!;
+  const viewport = page.locator("[data-graph-viewport]");
+  const graphBefore = (await viewport.boundingBox())!;
 
   await page.getByText("Release v0.3.0", { exact: true }).click();
   const inspector = page.getByRole("complementary", { name: /Commit/ });
@@ -109,7 +110,7 @@ test("desktop commit inspector docks in the graph card without moving lanes (COA
     })
     .toBe(true);
   const panel = (await inspector.boundingBox())!;
-  const graphAfter = (await graph.boundingBox())!;
+  const graphAfter = (await viewport.boundingBox())!;
 
   // Lanes stay put; only the message column gives up width.
   expect((await node.boundingBox())!.x).toBeCloseTo(nodeBefore.x, 0);
@@ -145,14 +146,15 @@ test("scrolling past a tip pins its badge; clicking it jumps back", async ({ pag
   await expect(graph).toBeVisible();
   await expect(page.locator('[data-pinned="develop"]')).toHaveCount(0); // tip in view
 
-  await graph.evaluate((el) => el.scrollTo({ top: 800 }));
+  const viewport = page.locator("[data-graph-viewport]");
+  await viewport.evaluate((el) => el.scrollTo({ top: 800 }));
   const pinnedDevelop = page.locator('[data-pinned="develop"]');
   await expect(pinnedDevelop).toBeVisible();
   await expect(page.locator('[data-pinned="main"]')).toBeVisible();
 
   await pinnedDevelop.click();
   await expect(pinnedDevelop).toHaveCount(0); // back at the tip → unpinned
-  await expect(graph).toHaveJSProperty("scrollTop", 0);
+  await expect(viewport).toHaveJSProperty("scrollTop", 0);
 });
 
 test("Glance mode hides landed branches and folds staged ones (COA-75)", async ({

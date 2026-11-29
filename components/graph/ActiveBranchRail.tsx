@@ -14,6 +14,7 @@ export interface ActiveBranchRailProps {
   branches: readonly ActiveBranch[];
   totalCount: number;
   tracedTip?: string | null;
+  tracedName?: string;
   onActivate: (branch: ActiveBranch) => void;
 }
 
@@ -26,6 +27,7 @@ export function ActiveBranchRail({
   branches,
   totalCount,
   tracedTip = null,
+  tracedName,
   onActivate,
 }: ActiveBranchRailProps) {
   if (branches.length === 0) return null;
@@ -40,7 +42,7 @@ export function ActiveBranchRail({
       </p>
       <ul className={styles.branchRailList}>
         {branches.map((branch) => {
-          const traced = tracedTip === branch.tipSha;
+          const traced = tracedTip === branch.tipSha && tracedName === branch.name;
           const role = branchRole(branch);
           const color = branchColor(
             branch.name,

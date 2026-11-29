@@ -60,6 +60,14 @@ describe("GraphView accessibility", () => {
     expect(html).toContain('id="gv-f" role="option" aria-selected="true"');
   });
 
+  test("announces merge commits and exposes branch controls outside the listbox", () => {
+    const html = render(history);
+    const listbox = html.slice(html.indexOf('role="listbox"'), html.indexOf('>main</button>', html.indexOf('role="listbox"')));
+    expect(listbox).toContain("Merge commit");
+    expect(listbox).toContain("</div></div><span");
+    expect(listbox.lastIndexOf("</div></div><span")).toBeLessThan(listbox.indexOf("<button"));
+  });
+
   test("the SVG is decorative and rows show the message with metadata hidden by default", () => {
     const html = render(history);
     expect(html).toMatch(/<svg[^>]*aria-hidden="true"/);
@@ -161,6 +169,28 @@ describe("GraphView accessibility", () => {
     expect(html).not.toContain('aria-label="Active branches"');
   });
 
+  test("only the named rail item is pressed when two branches share a tip", () => {
+    const open: RepoHistory = {
+      commits: [commit("main", ["base"], 0), commit("tip", ["base"], 1), commit("base", [], 2)],
+      refs: [
+        { name: "main", type: "branch", sha: "main" },
+        { name: "feature/one", type: "branch", sha: "tip" },
+        { name: "feature/two", type: "branch", sha: "tip" },
+      ],
+    };
+    const html = renderToStaticMarkup(
+      <GraphView
+        history={open}
+        layout={layoutGraph(open)}
+        branchTrace={{ name: "feature/two", tipSha: "tip" }}
+        onBranchTraceChange={() => {}}
+      />,
+    );
+    const rail = html.slice(html.indexOf('aria-label="Active branches"'), html.indexOf('role="listbox"'));
+    expect(rail).toMatch(/aria-pressed="true"[^>]*>feature\/two<\/button>/);
+    expect(rail).toMatch(/aria-pressed="false"[^>]*>feature\/one<\/button>/);
+  });
+
   test("branch badges are trace controls; tags are plain markers (COA-84)", () => {
     const tagged: RepoHistory = {
       commits: history.commits,
@@ -212,6 +242,12 @@ describe("GraphView accessibility", () => {
 });
 
 describe("GraphView virtualization", () => {
+  test("never refers to a selected option outside the rendered window", () => {
+    const html = render(linear(100), "c99");
+    expect(html).not.toContain('id="gv-c99"');
+    expect(html).not.toContain("aria-activedescendant");
+  });
+
   test("only the rows near the viewport reach the DOM", () => {
     const history = heavyMerge(10_000, 6); // 20k commits
     const layout = layoutGraph(history);
