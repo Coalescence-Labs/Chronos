@@ -41,6 +41,26 @@ How it works and what this document binds:
 
 Default bias remains: minimize what *rests* on our servers, and never retain or train on repo data.
 
+### Privacy pre-flight — COA-813 (activity-first loading and exact counts)
+
+New GitHub reads from the BFF: `GET /repos/{o}/{r}/activity`, `GET /repos/{o}/{r}/pulls` (open, sorted by update), `GET /repos/{o}/{r}/compare/{base}...{head}`, and a GraphQL `Comparison` batch for token sessions. Their purpose is to find recently active branches and to show exact ahead/behind counts.
+
+1. **What leaves:** the same request identity as today's ingestion: `owner/repo`, branch names and commit SHAs, plus the existing server-held credential. The data flows to GitHub, the repo's own host, which already has it. Nothing is sent to any other destination.
+2. **Where:** GitHub's REST and GraphQL APIs only, via the existing BFF. The browser receives normalized data from our routes, never GitHub payloads.
+3. **Minimum:** the BFF strips each response before it leaves the server:
+   - **Activity:** only `ref`, `before`, `after`, `timestamp` and `activity_type`. **Actor login, ID and avatar are dropped** and never reach the browser.
+   - **Pulls:** only `head.ref`, `head.sha`, whether the head is in the same repo, and `updated_at`. No titles, bodies, users or labels.
+   - **Compare:** requested as `page=2&per_page=1`. That page of a GitHub compare carries no changed-files list or patches (verified live 2026-11-29; page 1 carried about 400 KB of diffs), so no file content transits our server. We keep only `ahead_by`, `behind_by` and the merge-base SHA.
+   - **GraphQL:** the same fields.
+4. **Retention and training:** the existing zero-persistence, no-content-logging policy applies. Counts and discovered refs live in tab memory only, keyed by SHA pairs, and are gone when the tab closes. No AI path, telemetry of repo data, or durable cache.
+5. **Consent:** unchanged. These calls run only after the user deliberately opens a repo, under the existing proxy disclosure.
+6. **Least privilege:** no new OAuth scopes or GitHub App permissions. The App stays at Contents: Read + Metadata: Read. `/pulls` needs Pull requests: Read for installation tokens, which we deliberately do not request. On private repos it returns 403, and loading falls back to the activity feed and the branch list. Every new source is optional, and a 403 or 404 disables only that source.
+7. **Secrets:** tokens stay server-side. No new logging of repo content, tokens or response bodies.
+8. **Untrusted input:**
+   - Ref names from activity and pulls are untrusted. Compare and commit-page URLs are built from validated 40-hex SHAs. The one name-based REST read, the refresh lookup `GET /git/ref/heads/{name}`, URL-encodes each path segment.
+   - GraphQL ref names are passed as variables and never interpolated into the query.
+   - React renders names as text.
+
 ## Signed-in home library (COA-151) — browser-local
 
 Signed-in users see their pinned and recently opened repos on `/`. The list is
