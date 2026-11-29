@@ -7,14 +7,43 @@
   position: relative;
   flex: 1;
   min-height: 0;
+  container: graph-card / inline-size;
   display: flex;
+  flex-direction: column;
   border: 1px solid var(--border);
-  border-radius: var(--radius);
+  border-radius: var(--radius) var(--radius) 0 0;
   background: var(--bg-elevated);
   overflow: hidden;
 }
 
+/* Below the active-branch rail: scroll area plus an optional docked aside
+   (the commit inspector, COA-810). The aside narrows the scroll area, so
+   messages truncate sooner while lanes keep their x positions. */
+.content {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  /* Query container for the docked aside: it sizes its content against this
+     row's width (cqi), so the content holds its final width while the
+     column animates open. */
+  container-type: inline-size;
+}
+
+/* Positioning context for the zoom controls, so they stay over the graph
+   and never over the docked aside. */
+.scrollArea {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
 .viewport {
+  /* Lane/text insets: 0 in the card; a flush (phone) card moves them onto
+     the page gutter. */
+  padding-inline: var(--graph-lane-inset, 0) var(--graph-text-inset, 0);
   flex: 1;
   position: relative;
   overflow: auto;
@@ -26,7 +55,7 @@
 .viewport:focus-visible {
   outline: var(--focus-ring);
   outline-offset: -2px;
-  border-radius: var(--radius);
+  border-radius: var(--radius) var(--radius) 0 0;
 }
 
 .canvas {
@@ -166,6 +195,9 @@
 
 .meta {
   flex-shrink: 0;
+  max-width: 50%;
+  overflow: hidden;
+  text-overflow: ellipsis;
   font-family: var(--font-mono);
   font-size: var(--text-xs);
   color: var(--fg-subtle);
@@ -179,15 +211,6 @@
   border-radius: var(--radius-full);
   font-size: var(--text-xs);
   color: var(--fg-muted);
-}
-
-/* The message is the load-bearing text — on phones the whole meta column
-   (hash · author · date) yields to it; the hash is one tap away in the
-   commit view. */
-@media (max-width: 699px) {
-  .meta {
-    display: none;
-  }
 }
 
 /* Ref badges hang off the right side of their node, inside the graph area,
@@ -222,20 +245,23 @@
 
 /* Branch/merged badges are <button>s (click to trace) — reset button chrome. */
 button.badge {
-  cursor: grab;
+  cursor: pointer;
   -webkit-appearance: none;
   appearance: none;
 }
 
-button.badge:active {
-  cursor: grabbing;
-}
-
-.agentDrag {
+/* Badges and commit text drag into the Agent composer as context. Only
+   advertise that with a grab cursor while Agent is open to receive them;
+   otherwise they read as plain click targets. */
+:global([data-agent-open="true"]) button.badge,
+:global([data-agent-open="true"]) .agentDrag,
+:global([data-agent-open="true"]) .branchRailBadge {
   cursor: grab;
 }
 
-.agentDrag:active {
+:global([data-agent-open="true"]) button.badge:active,
+:global([data-agent-open="true"]) .agentDrag:active,
+:global([data-agent-open="true"]) .branchRailBadge:active {
   cursor: grabbing;
 }
 
@@ -298,9 +324,374 @@ button.badge:active {
   font-style: italic;
 }
 
+/* Ranked active-branch catalog (≤25): sticky overview, not tip-row labels. */
+/* One-line active-branch rail (COA-811): count, pinned staples, then a
+   clipped strip of ranked chips; overflow goes to "+N more" and its finder. */
+.branchRail {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  /* Inline padding is overridable so a flush (phone) card can sit the rail
+     on the page gutter. */
+  padding: var(--space-2) var(--graph-rail-inline, var(--space-3));
+  border-bottom: 1px solid var(--border);
+  background: var(--graph-rail-bg, color-mix(in srgb, var(--bg-elevated) 92%, transparent));
+  backdrop-filter: blur(8px);
+}
+
+/* "27 branches" — same voice as the "1,160 commits" status beside the title.
+   Rail chrome, so it stays out of select-all. */
+.branchRailLabel {
+  flex: none;
+  user-select: none;
+  margin: 0 var(--space-1) 0 0;
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  color: var(--fg-muted);
+}
+
+.branchRailPinned,
+.branchRailList {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+/* Staples may shrink (their chips ellipsize) before "+N more" is pushed
+   past the card edge on narrow phones. */
+.branchRailPinned {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+
+.branchRailPinned .branchRailItem {
+  flex: 0 1 auto;
+}
+
+.branchRailPinned .branchRailBadge {
+  max-width: 100%;
+}
+
+/* Tight cards (narrow phones): the count yields first; "+N more" and the
+   finder's placeholder still carry it. */
+/* Phones: the count costs too much of the one line; "+N more" and the
+   finder still carry it. */
+@media (max-width: 700px) {
+  .branchRailLabel {
+    display: none;
+  }
+}
+
+@container graph-card (max-width: 300px) {
+  .branchRailLabel {
+    display: none;
+  }
+}
+
+/* Clipped strip: chips past its edge are concealed, never half-shown.
+   position: relative makes chip offsets measurable from the strip's edge.
+   The --space-1 padding is room for the traced ring (drawn outside the
+   chip) so the clip can't cut it; the matching negative margin keeps chips
+   exactly where they'd sit without it. */
+.branchRailList {
+  position: relative;
+  /* Content-sized up to a cap: on wide screens the rail stays a compact
+     group (~6–8 recent branches) instead of a wall of chips, and "+N more"
+     follows the last chip. Below the cap it shrinks and the fit logic
+     conceals what doesn't fit, as before. */
+  flex: 0 1 auto;
+  max-width: var(--branch-strip-max, 48rem);
+  min-width: 0;
+  overflow: hidden;
+  padding: var(--space-1);
+  margin: calc(var(--space-1) * -1);
+}
+
+.branchRailDivider {
+  flex: none;
+  width: 1px;
+  height: 1rem;
+  background: var(--border);
+}
+
+.branchRailItem {
+  flex: none;
+  margin: 0;
+  min-width: 0;
+}
+
+/* Concealed chips leave the flow (so the strip hugs the visible ones and
+   "+N more" follows the last chip) but stay measurable at natural width. */
+.branchRailItem[data-concealed] {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: max-content;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+/* Chip-sized pill; the ::after extends its hit area to the touch target
+   without making the one-line rail taller. */
+.branchRailMore {
+  position: relative;
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  padding: 0 var(--space-3);
+  border: 1px dashed var(--border-strong);
+  border-radius: var(--radius-full);
+  background: var(--bg-raised);
+  color: var(--fg);
+  font: inherit;
+  font-size: var(--text-xs);
+  font-weight: 600;
+  line-height: 1.7;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    transform var(--duration-release) var(--ease-release),
+    box-shadow var(--duration-fast) var(--ease-out),
+    background-color var(--duration-fast) var(--ease-out),
+    border-color var(--duration-fast) var(--ease-out);
+}
+
+/* Press: fast stiff press-in with shade; the resting transition springs it
+   back. A short chip, so the compact scale gives a visible few pixels. */
+.branchRailMore:active {
+  transform: scale(var(--press-scale-compact));
+  box-shadow: var(--press-inset), inset 0 0 0 999px var(--press-shade);
+  transition:
+    transform var(--duration-press) var(--ease-press),
+    box-shadow var(--duration-press) var(--ease-press),
+    background-color var(--duration-fast) var(--ease-out),
+    border-color var(--duration-fast) var(--ease-out);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .branchRailMore:active,
+  .zoomButton:active {
+    transform: none;
+  }
+}
+
+.branchRailMore::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  min-height: var(--touch-target);
+  transform: translateY(-50%);
+}
+
+.branchRailMore[hidden] {
+  display: none;
+}
+
+.branchRailMore:hover,
+.branchRailMore[aria-expanded="true"] {
+  border-style: solid;
+  background-color: var(--accent-soft);
+}
+
+.branchRailMore[data-traced] {
+  border-style: solid;
+  border-color: var(--accent);
+}
+
+.branchRailMore:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: 2px;
+}
+
+/* Finder: native popover in the top layer, so the card's overflow and the
+   rail's backdrop-filter can't clip it. Positioned from its anchor in JS. */
+.branchFinder {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  padding: 0;
+  display: none;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-lg);
+  background: var(--bg-raised);
+  color: var(--fg);
+  box-shadow: var(--shadow-3);
+}
+
+.branchFinder:popover-open {
+  display: flex;
+}
+
+.branchFinderInput {
+  flex: none;
+  min-height: var(--touch-target);
+  padding: 0 var(--space-4);
+  border: none;
+  border-bottom: 1px solid var(--border);
+  background: transparent;
+  color: var(--fg);
+  font: inherit;
+  font-size: var(--text-sm);
+  outline: none;
+}
+
+.branchFinderInput::placeholder {
+  color: var(--fg-subtle);
+}
+
+.branchFinderList {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: var(--space-1) 0 var(--space-2);
+}
+
+.branchFinderGroup {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-4) var(--space-1);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--fg-subtle);
+}
+
+.branchFinderGroupCount {
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0;
+  color: var(--fg-muted);
+}
+
+.branchFinderItem {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: 2.25rem;
+  padding: 0 var(--space-4);
+  font-size: var(--text-sm);
+  cursor: pointer;
+}
+
+.branchFinderItem[aria-selected="true"] {
+  background: var(--accent-soft);
+}
+
+.branchFinderItem[data-traced] .branchFinderName {
+  font-weight: 600;
+}
+
+.branchFinderDot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: var(--radius-full);
+}
+
+.branchFinderName {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.branchFinderAge {
+  flex: none;
+  font-size: var(--text-xs);
+  font-variant-numeric: tabular-nums;
+  color: var(--fg-subtle);
+}
+
+/* Entry: rows and group headers slide in from the left, staggered by their
+   order (--i), capped so long lists don't trail. */
+.branchFinderGroup,
+.branchFinderItem {
+  animation: branchFinderIn var(--duration-base) var(--ease-out) both;
+  animation-delay: calc(min(var(--i, 0), 12) * 20ms);
+}
+
+@keyframes branchFinderIn {
+  from {
+    opacity: 0;
+    transform: translateX(calc(var(--space-3) * -1));
+  }
+}
+
+/* Rows paged in by scrolling appear immediately. */
+.branchFinderItem[data-appended] {
+  animation: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .branchFinderGroup,
+  .branchFinderItem {
+    animation: none;
+  }
+}
+
+.branchFinderMore {
+  margin: 0;
+  padding: var(--space-3) var(--space-4) var(--space-1);
+  font-size: var(--text-xs);
+  color: var(--fg-subtle);
+}
+
+.branchFinderEmpty {
+  margin: 0;
+  padding: var(--space-4);
+  font-size: var(--text-sm);
+  color: var(--fg-muted);
+}
+
+.branchRailBadge {
+  display: inline-block;
+  max-width: 12rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 0 var(--space-2);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-full);
+  background: var(--bg-raised);
+  font: inherit;
+  font-size: var(--text-xs);
+  line-height: 1.7;
+  cursor: pointer;
+  -webkit-appearance: none;
+  appearance: none;
+  transition: box-shadow var(--duration-fast) var(--ease-out);
+}
+
+.branchRailBadge[data-branch-role] {
+  font-weight: 700;
+}
+
+.branchRailBadge[data-traced] {
+  box-shadow: 0 0 0 2px var(--bg-elevated), 0 0 0 3px currentColor;
+}
+
+.branchRailBadge:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: 2px;
+}
+
 .zoomControls {
   position: absolute;
-  right: var(--space-3);
+  inset-inline-end: var(--graph-control-inset, var(--space-3));
   bottom: var(--space-3);
   z-index: 2;
   display: flex;
@@ -323,7 +714,19 @@ button.badge:active {
   font-size: var(--text-lg);
   cursor: pointer;
   transition:
+    transform var(--duration-release) var(--ease-release),
     background var(--duration-fast) var(--ease-out),
+    color var(--duration-fast) var(--ease-out);
+}
+
+/* Press: fast stiff press-in; the resting transition springs it back. */
+.zoomButton:active {
+  transform: scale(var(--press-scale-compact));
+  background: var(--press-shade);
+  color: var(--fg);
+  transition:
+    transform var(--duration-press) var(--ease-press),
+    background var(--duration-press) var(--ease-press),
     color var(--duration-fast) var(--ease-out);
 }
 

@@ -115,14 +115,44 @@ describe("ui primitives", () => {
     expect(closed).toContain('tabindex="-1"');
   });
 
-  test("AppShell provides a skip link, main landmark, and footer theme control", () => {
+  test("InspectionSurface docks in-flow on laptops only when asked (COA-810)", async () => {
+    // CSS-module classes are undefined under bun test; check the wiring in source.
+    const source = await Bun.file("components/ui/InspectionSurface.tsx").text();
+    expect(source).toContain("docked = false");
+    expect(source).toContain("docked ? `${styles.surface} ${styles.docked}` : styles.surface");
+    const explorer = await Bun.file("components/repo/GraphExplorer.tsx").text();
+    expect(explorer).toMatch(/aside=\{\s*<InspectionSurface\s+docked/);
+
+    const css = await Bun.file("components/ui/inspection.module.css").text();
+    const laptop = css.slice(css.indexOf("@media (min-width: 880px)"));
+    expect(laptop).toMatch(/\.surface\.docked\s*\{[^}]*position:\s*relative/);
+    expect(laptop).toMatch(/\.surface\.docked\s*\{[^}]*width:\s*0/);
+    // Content holds the final (container-relative) width while the column
+    // animates, so fields never start squeezed and rewrap.
+    expect(laptop).toMatch(/--docked-width:\s*min\(360px,\s*42cqi\)/);
+    expect(laptop).toMatch(/\.surface\.docked \.body\s*\{[^}]*width:\s*var\(--docked-width\)/);
+    const graphCss = await Bun.file("components/graph/graph.module.css").text();
+    expect(graphCss).toMatch(/\.content\s*\{[^}]*container-type:\s*inline-size/);
+    // The phone sheet block never mentions docked: phones always get the sheet.
+    const band = "@media (min-width: 701px) and (max-width: 879px)";
+    const phoneStart = css.indexOf("@media (max-width: 879px)");
+    const phone = css.slice(phoneStart, css.indexOf("\n}\n", phoneStart));
+    expect(phone).not.toContain("docked");
+    // 701–879px: desktop layout, too narrow to dock — a sheet inside the
+    // graph card so it never spreads across the Agent pane.
+    const tablet = css.slice(css.indexOf(band), css.indexOf("@media (min-width: 880px)"));
+    expect(tablet).toMatch(/\.surface\.docked\s*\{[^}]*position:\s*absolute/);
+  });
+
+  test("AppShell provides a skip link, main landmark, and header theme control", () => {
     const html = renderToStaticMarkup(<AppShell>graph</AppShell>);
     expect(html).toContain("Skip to content");
     expect(html).toContain('id="main"');
     expect(html).toContain("<main");
     expect(html).toContain("Chronos");
-    expect(html).toContain("<footer");
-    expect(html).toContain('aria-label="Appearance"');
-    expect(html).toContain('aria-label="Theme"');
+    // No footer: guests get the theme control in the header actions.
+    expect(html).not.toContain("<footer");
+    const header = html.slice(html.indexOf("<header"), html.indexOf("</header>"));
+    expect(header).toContain('aria-label="Theme"');
   });
 });

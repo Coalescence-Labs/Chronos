@@ -60,12 +60,12 @@ describe("GraphView accessibility", () => {
     expect(html).toContain('id="gv-f" role="option" aria-selected="true"');
   });
 
-  test("the SVG is decorative; rows carry the accessible text", () => {
+  test("the SVG is decorative and rows show the message with metadata hidden by default", () => {
     const html = render(history);
     expect(html).toMatch(/<svg[^>]*aria-hidden="true"/);
     expect(html).toContain("change m");
-    expect(html).toContain("ada");
-    expect(html).toContain("2026-06-01");
+    expect(html).not.toContain(">ada<");
+    expect(html).not.toContain("2026-06-01");
   });
 
   test("zoom controls are labelled buttons", () => {
@@ -103,6 +103,69 @@ describe("GraphView accessibility", () => {
     expect(html).not.toContain(">HEAD<"); // HEAD duplicates the default branch
   });
 
+  test("ranked active-branch rail lists open tips in stable order", () => {
+    const open: RepoHistory = {
+      commits: [
+        commit("d0", ["m0"], 0),
+        commit("m0", ["base"], 1),
+        commit("fa", ["base"], 2),
+        commit("base", [], 3),
+      ],
+      refs: [
+        { name: "HEAD", type: "head", sha: "m0" },
+        { name: "main", type: "branch", sha: "m0" },
+        { name: "develop", type: "branch", sha: "d0" },
+        { name: "feat/a", type: "branch", sha: "fa" },
+      ],
+    };
+    const html = renderToStaticMarkup(
+      <GraphView history={open} layout={layoutGraph(open)} defaultBranch="main" />,
+    );
+    expect(html).toContain('aria-label="Active branches"');
+    expect(html).toContain(">3 branches<");
+    // Rail order: trunk → staging → open (not tip-row order alone).
+    const rail = html.slice(
+      html.indexOf('aria-label="Active branches"'),
+      html.indexOf('role="listbox"'),
+    );
+    expect(rail.indexOf(">main<")).toBeLessThan(rail.indexOf(">develop<"));
+    expect(rail.indexOf(">develop<")).toBeLessThan(rail.indexOf(">feat/a<"));
+  });
+
+  test("active-branch rail reaches every active branch: no cap (COA-811)", () => {
+    const many = 40;
+    const open: RepoHistory = {
+      commits: [commit("main", ["base"], 0), commit("tip", ["base"], 1), commit("base", [], 2)],
+      refs: [
+        { name: "main", type: "branch", sha: "main" },
+        ...Array.from({ length: many }, (_, i) => ({
+          name: `feat/${i}`,
+          type: "branch" as const,
+          sha: "tip",
+        })),
+      ],
+    };
+    const html = render(open);
+    expect(html).toContain('aria-label="Active branches"');
+    expect(html).toContain(`>${many + 1} branches<`);
+    // Server render is unmeasured: every chip is present in rank order; the
+    // client then conceals what doesn't fit and offers the rest in the finder.
+    expect(count(html, " — jump to tip and trace")).toBe(many + 1);
+    expect(html).toContain('popover="auto"');
+    expect(html).toContain('aria-keyshortcuts="/"');
+  });
+
+  test("active-branch rail can be suppressed", () => {
+    const html = renderToStaticMarkup(
+      <GraphView
+        history={history}
+        layout={layoutGraph(history)}
+        showActiveBranchRail={false}
+      />,
+    );
+    expect(html).not.toContain('aria-label="Active branches"');
+  });
+
   test("branch badges are trace controls; tags are plain markers (COA-84)", () => {
     const tagged: RepoHistory = {
       commits: history.commits,
@@ -116,10 +179,10 @@ describe("GraphView accessibility", () => {
     expect(html).toMatch(/<span[^>]*data-ref-type="tag"[^>]*title="v1.0.0"/);
   });
 
-  test("branch badges wear their lane's color, tying label to line", () => {
-    const html = render(history); // main on lane 0
+  test("main's badge wears the fixed trunk color, tying label to line", () => {
+    const html = render(history);
     const badge = html.match(/<button[^>]*data-ref-type="branch"[^>]*>main<\/button>/)![0];
-    expect(badge).toContain("var(--lane-0)");
+    expect(badge).toContain("var(--branch-trunk)");
   });
 
   test("long-term branches carry fixed identity colors", () => {
@@ -135,15 +198,21 @@ describe("GraphView accessibility", () => {
     const html = renderToStaticMarkup(
       <GraphView history={withDevelop} layout={layoutGraph(withDevelop)} />,
     );
-    expect(html).toMatch(/data-branch-role="main"[^>]*>main</);
-    expect(html).toMatch(/data-branch-role="develop"[^>]*>develop</);
-    // Anchor badges are filled with the lane color (dark text on color).
-    const main = html.match(/<button[^>]*data-branch-role="main"[^>]*>/)![0];
-    expect(main).toContain("background:var(--lane-0)");
+    expect(html).toMatch(/data-ref-type="branch"[^>]*data-branch-role="main"[^>]*>main</);
+    expect(html).toMatch(/data-ref-type="branch"[^>]*data-branch-role="develop"[^>]*>develop</);
+    // Tip-row anchor badges are filled with the lane color (dark text on color).
+    const main = html.match(
+      /<button[^>]*data-ref-type="branch"[^>]*data-branch-role="main"[^>]*>/,
+    )![0];
+    expect(main).toContain("background:var(--branch-trunk)");
+    const develop = html.match(
+      /<button[^>]*data-ref-type="branch"[^>]*data-branch-role="develop"[^>]*>/,
+    )![0];
+    expect(develop).toContain("background:var(--branch-develop)");
     expect(main).toContain("var(--on-accent)");
-    // Short-lived branches and tags get no identity role.
-    expect(html).not.toMatch(/data-branch-role[^>]*>feature\/very-long-name</);
-    expect(html).not.toMatch(/data-branch-role[^>]*>v1\.0\.0</);
+    // Short-lived branches and tags get no identity role on tip-row badges.
+    expect(html).not.toMatch(/data-ref-type="branch"[^>]*data-branch-role[^>]*>feature\/very-long-name</);
+    expect(html).not.toMatch(/data-ref-type="tag"[^>]*data-branch-role/);
   });
 });
 
@@ -164,8 +233,53 @@ describe("GraphView virtualization", () => {
     const history = heavyMerge(20, 8);
     const layout = layoutGraph(history, { maxLanes: DEFAULT_MAX_LANES });
     const html = renderToStaticMarkup(<GraphView history={history} layout={layout} />);
-    expect(html).toContain("var(--lane-0)");
+    expect(html).toContain("var(--branch-trunk)"); // main's spine
     expect(html).toContain("var(--lane-1)");
     expect(html).not.toMatch(/(stroke|fill)="#/);
+  });
+});
+
+describe("GraphView staple branch colors (COA-784)", () => {
+  // develop forks from base; feature forks from develop. main is the default.
+  const history: RepoHistory = {
+    commits: [
+      commit("m2", ["m1"], 0),
+      commit("feat", ["d1"], 1),
+      commit("d1", ["base"], 2),
+      commit("m1", ["base"], 3),
+      commit("base", [], 4),
+    ],
+    refs: [
+      { name: "main", type: "branch", sha: "m2" },
+      { name: "develop", type: "branch", sha: "d1" },
+      { name: "feature/x", type: "branch", sha: "feat" },
+      { name: "HEAD", type: "head", sha: "m2" },
+    ],
+  };
+  const circleFill = (html: string, sha: string) => {
+    const rows = [...html.matchAll(/<circle[^>]*>/g)].map((match) => match[0]);
+    const order = layoutGraph(history).placements.findIndex((placed) => placed.sha === sha);
+    return rows[order]!.match(/fill="([^"]+)"/)![1];
+  };
+
+  test("trunk and develop commits wear fixed colors; other branches never do", () => {
+    const html = render(history);
+    expect(circleFill(html, "m2")).toBe("var(--branch-trunk)");
+    expect(circleFill(html, "base")).toBe("var(--branch-trunk)");
+    expect(circleFill(html, "d1")).toBe("var(--branch-develop)");
+    const feature = circleFill(html, "feat");
+    expect(feature).toMatch(/^var\(--lane-\d\)$/);
+  });
+
+  test("a default branch with an unusual name wears the trunk color", () => {
+    const renamed: RepoHistory = {
+      ...history,
+      refs: history.refs.map((ref) => (ref.name === "main" ? { ...ref, name: "production" } : ref)),
+    };
+    const html = renderToStaticMarkup(
+      <GraphView history={renamed} layout={layoutGraph(renamed)} defaultBranch="production" />,
+    );
+    expect(circleFill(html, "m2")).toBe("var(--branch-trunk)");
+    expect(html).toMatch(/data-branch-role="main"[^>]*>production</);
   });
 });

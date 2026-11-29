@@ -5,6 +5,7 @@ import type { AgentGenUiInlinePart, AgentGenUiPart } from "@/lib/agent/gen-ui";
 import {
   agentGenUiRegistry,
   renderAgentGenUiPart,
+  renderInlineRun,
   type AgentGenUiActions,
 } from "./primitives";
 import styles from "./gen-ui.module.css";
@@ -31,7 +32,7 @@ function InlineRun({
 
   return (
     <p className={styles.block}>
-      {parts.map((part, index) => {
+      {renderInlineRun(parts, (part, index) => {
         const key = `${runKey}-${index}`;
         switch (part.type) {
           case "text":

@@ -59,27 +59,37 @@ describe("profile menu shell wiring", () => {
     expect(control).toMatch(/compact[\s\S]*ArrowRight[\s\S]*ArrowLeft/);
   });
 
-  test("AppShell keeps guest theme in the footer, not the header", async () => {
+  test("guest theme control sits in the header, left of Sign in", async () => {
     const source = await Bun.file("components/shell/AppShell.tsx").text();
-    expect(source).toContain("ShellAppearanceFooter");
-    expect(source).not.toContain("AccountControlsGate />\n          <ThemeToggle");
     const headerBlock = source.slice(source.indexOf("<header"), source.indexOf("</header>"));
-    expect(headerBlock).not.toContain("ThemeToggle");
-    expect(headerBlock).not.toContain("ShellAppearanceFooter");
-    expect(headerBlock).toContain("AccountControlsGate");
+    expect(headerBlock).toContain("GuestThemeControl");
+    expect(headerBlock.indexOf("GuestThemeControl")).toBeLessThan(headerBlock.indexOf("AccountControlsGate"));
+    expect(source).not.toContain("ShellAppearanceFooter");
+    expect(source).not.toContain("<footer");
 
-    const footerSource = await Bun.file("components/shell/ShellAppearanceFooter.tsx").text();
-    expect(footerSource).toContain("ThemeToggle");
-    expect(footerSource).toContain("useAuth");
-    // Hide while AuthKit loads or when signed in (no flash of guest strip).
-    expect(footerSource).toMatch(/loading\s*\|\|\s*user/);
+    const guest = await Bun.file("components/shell/GuestThemeControl.tsx").text();
+    expect(guest).toContain("ThemeToggle");
+    // Hide while AuthKit loads or when signed in (no flash for signed-in users).
+    expect(guest).toMatch(/loading\s*\|\|\s*user/);
     // Never call useAuth when AuthKitProvider is skipped (CI / unset redirect URI).
-    expect(footerSource).toMatch(
-      /if\s*\(\s*!configured\s*\)[\s\S]*return\s+<AppearanceFooterChrome/,
-    );
+    expect(guest).toMatch(/if\s*\(\s*!configured\s*\)\s*return\s+<ThemeToggle/);
 
+    // With no footer, the main area and the phone tab bar clear the home indicator.
     const css = await Bun.file("components/shell/shell.module.css").text();
-    expect(css).toMatch(/\.shellFooter\s*\{[^}]*justify-content:\s*center/s);
+    expect(css).not.toContain("shellFooter");
+    expect(css).toMatch(/\.main\s*\{[^}]*safe-area-inset-bottom/s);
+  });
+
+  test("header theme control is collapsed at every width; system uses sun-moon", async () => {
+    const css = await Bun.file("components/shell/theme-control.module.css").text();
+    // Collapse rules are not tucked inside a phone-only media query.
+    expect(css).toMatch(/^\.toggle:not\(\.compact\):not\(\[data-expanded\]\) \.options\s*\{\s*display:\s*none/m);
+    expect(css).toMatch(/^\.toggle:not\(\.compact\):not\(\[data-expanded\]\) \.trigger\s*\{\s*display:\s*inline-flex/m);
+    const control = await Bun.file("components/shell/ThemePreferenceControl.tsx").text();
+    expect(control).toContain("setExpanded(false)"); // a pick closes the options
+    const icons = await Bun.file("components/shell/theme-icons.tsx").text();
+    expect(icons).toContain('Lucide "sun-moon"');
+    expect(icons).toContain("M16 12a4 4 0 0 0-4-4");
   });
 
   test("AccountControls delegates theme to ProfileMenu, not the footer", async () => {
@@ -94,7 +104,6 @@ describe("profile menu shell wiring", () => {
     expect(css).toMatch(/\.header\s*\{[^}]*justify-content:\s*space-between/s);
     expect(css).toMatch(/\.headerActions\s*\{[^}]*margin-inline-start:\s*auto/s);
     expect(css).toMatch(/\.headerActions\s*\{[^}]*justify-content:\s*flex-end/s);
-    expect(css).toMatch(/\.shellFooter\s*\{[^}]*justify-content:\s*center/s);
   });
 
   test("profile menu styles separate theme from identity and account actions", async () => {
@@ -104,15 +113,5 @@ describe("profile menu shell wiring", () => {
     expect(css).toMatch(/\.themeRow\s*\{[^}]*min-height:\s*var\(--touch-target\)/s);
     expect(css).toMatch(/\.themeLabel\s*\{[^}]*font-size:\s*var\(--text-sm\)/s);
     expect(css).not.toMatch(/\.themeLabel\s*\{[^}]*text-transform:\s*uppercase/s);
-  });
-
-  test("guest mobile theme footer drops the full-bleed glass strip", async () => {
-    const css = await Bun.file("components/shell/shell.module.css").text();
-    expect(css).toMatch(
-      /@media\s*\(max-width:\s*699px\)\s*\{[\s\S]*?\.shellFooter\s*\{[^}]*border-top:\s*none/s,
-    );
-    expect(css).toMatch(
-      /@media\s*\(max-width:\s*699px\)\s*\{[\s\S]*?\.shellFooter\s*\{[^}]*background-color:\s*transparent/s,
-    );
   });
 });

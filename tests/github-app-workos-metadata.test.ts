@@ -77,7 +77,11 @@ describe("rehydrate and WorkOS API wiring", () => {
     const source = await Bun.file("lib/github-app/resolve-session.ts").text();
     expect(source).toContain("readGitHubInstallMetadata");
     expect(source).toContain("authorizationVersion");
-    expect(source).not.toContain("saveGitHubAppSession");
+    // The cookie is only (re)sealed with credentials Vault supplied — never
+    // empty. (Behaviour: resolve-session test "metadata-only sign-in".)
+    const saves = source.split("saveGitHubAppSession(").length - 1;
+    expect(saves).toBe(1);
+    expect(source).toMatch(/credentials === storedCredentials[\s\S]{0,240}saveGitHubAppSession\(\{ \.\.\.session\(credentials\)/);
   });
 
   test("workos-metadata write/clear use updateUser with string or null values", async () => {

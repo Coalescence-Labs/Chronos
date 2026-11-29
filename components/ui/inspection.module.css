@@ -78,6 +78,22 @@
   }
 }
 
+/* Desktop layout too narrow to dock (701–879px): a docked inspector becomes
+   a sheet inside its container (the graph card, which clips it) rather than
+   a viewport sheet that would spread across the Agent pane. */
+@media (min-width: 701px) and (max-width: 879px) {
+  .surface.docked {
+    position: absolute;
+    inset: auto 0 0 0;
+    z-index: 3;
+    max-height: 62%;
+    padding-bottom: 0;
+    border-left: none;
+    border-right: none;
+    border-bottom: none;
+  }
+}
+
 /* Laptop: side panel. */
 @media (min-width: 880px) {
   .surface {
@@ -94,5 +110,60 @@
 
   .handle {
     display: none;
+  }
+
+  /* Docked (COA-810): an in-flow column inside its container (the graph
+     card) rather than a floating panel. Opening widens it from 0, taking
+     width from its flex sibling. The width is relative to the nearest query
+     container (cqi), which the content uses too. */
+  .surface.docked {
+    --docked-width: min(360px, 42cqi);
+    position: relative;
+    inset: auto;
+    z-index: auto;
+    flex: 0 0 auto;
+    width: 0;
+    min-height: 0;
+    overflow: hidden;
+    transform: none;
+    border: none;
+    border-left: 1px solid transparent;
+    border-radius: 0;
+    box-shadow: none;
+    background: var(--bg-elevated);
+    background-image: none;
+    transition:
+      width var(--duration-slow) var(--ease-out),
+      border-color var(--duration-slow) var(--ease-out),
+      visibility 0s linear var(--duration-slow);
+  }
+
+  .surface.docked[data-open="true"] {
+    width: var(--docked-width);
+    transform: none;
+    border-left-color: var(--border);
+    transition:
+      width var(--duration-slow) var(--ease-out),
+      border-color var(--duration-slow) var(--ease-out);
+  }
+
+  /* Content holds the final width from the first frame; the column's
+     overflow clips it while the width animates, so nothing rewraps. */
+  .surface.docked .header,
+  .surface.docked .body {
+    flex-shrink: 0;
+    width: var(--docked-width);
+  }
+
+  .surface.docked .body {
+    flex: 1;
+    min-height: 0;
+  }
+}
+
+@media (min-width: 880px) and (prefers-reduced-motion: reduce) {
+  .surface.docked,
+  .surface.docked[data-open="true"] {
+    transition: none;
   }
 }

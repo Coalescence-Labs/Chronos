@@ -1,4 +1,4 @@
-/* Segmented theme control — footer (full touch targets) and profile (compact). */
+/* Segmented theme control — header for guests (full touch targets) and profile (compact). */
 .toggle {
   display: inline-flex;
   border: 1px solid var(--border);
@@ -63,18 +63,13 @@
   height: 15px;
 }
 
-@media (max-width: 699px) {
-  .toggle:not([data-expanded]) .options {
-    display: none;
-  }
-  .toggle:not([data-expanded]) .trigger {
-    display: inline-flex;
-  }
+/* Header control, every width: one trigger showing the active theme; the
+   three options are one level removed (open on click, close on pick).
+   The profile menu's compact variant always shows its options. */
+.toggle:not(.compact):not([data-expanded]) .options {
+  display: none;
+}
 
-  .compact:not([data-expanded]) .options {
-    display: inline-flex;
-  }
-  .compact:not([data-expanded]) .trigger {
-    display: none;
-  }
+.toggle:not(.compact):not([data-expanded]) .trigger {
+  display: inline-flex;
 }

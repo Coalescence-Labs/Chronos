@@ -20,8 +20,15 @@
   user-select: none;
 }
 
-.panelShellMobile {
+/* Phone Agent tab: the same flush pane as desktop — page background, rules
+   that run edge to edge, no card chrome. */
+.panelShell.panelShellMobile {
   min-height: 0;
+  border: none;
+  border-radius: 0;
+  box-shadow: none;
+  background: var(--bg);
+  background-image: none;
 }
 
 .mobileShell {
@@ -31,23 +38,68 @@
   min-height: 0;
 }
 
-.desktopPanel {
+/* Desktop Agent fills the pane beside the graph. */
+.panelShell.desktopPanel {
   display: flex;
   flex-direction: column;
-  max-height: min(560px, calc(100dvh - var(--space-8)));
+  height: 100%;
+  max-height: none;
   overflow: hidden;
-  animation: agentDockIn var(--duration-slow) var(--ease-out) both;
+  border: none;
+  border-radius: 0;
+  box-shadow: none;
+  background: var(--bg);
 }
 
-.graphPane {
+.desktopStage {
+  --agent-pane-width: min(400px, 42vw);
+  position: relative;
   flex: 1;
   min-height: 0;
   display: flex;
   flex-direction: column;
+  overflow: hidden;
+}
+
+.graphSurface {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg);
+  /* Positioned (no z-index) so it paints over the non-positioned Agent pane
+     and its open-state shadow falls across the seam. A z-index here would
+     create a stacking context and trap the phone commit sheet under the
+     Graph/Agent tab bar. */
+  position: relative;
+  transition:
+    box-shadow var(--duration-slow) var(--ease-out),
+    padding-inline-end var(--duration-slow) var(--ease-out);
+}
+
+/* Edge between the graph and the open Agent pane. */
+.chrome[data-agent-open="true"] .graphSurface {
+  box-shadow: var(--shadow-2);
 }
 
 .graphPaneHidden {
   display: none;
+}
+
+.agentPane {
+  display: none;
+  flex: 0 0 0px;
+  min-width: 0;
+  overflow: hidden;
+  background: var(--bg);
+  transition: flex-basis var(--duration-slow) var(--ease-out);
+  pointer-events: none;
+}
+
+.agentPane[data-open="true"] {
+  flex-basis: var(--agent-pane-width);
+  pointer-events: auto;
 }
 
 .mobilePane {
@@ -61,26 +113,7 @@
   flex-direction: column;
   flex: 1;
   min-height: 0;
-  /* Tab bar sits below; keep Agent content clear of the segmented control. */
-  padding: var(--space-2) var(--space-3) var(--space-2);
-}
-
-.desktopDock {
-  /* Keep the zoom row and a gap clear inside the graph work area. */
-  --agent-dock-bottom: calc(var(--touch-target) + 2px + var(--space-6));
-  position: absolute;
-  z-index: 40;
-  right: var(--space-3);
-  bottom: var(--agent-dock-bottom);
-  display: flex;
-  flex-direction: column;
-  width: min(400px, calc(100% - var(--space-6)));
-  max-height: calc(100% - var(--agent-dock-bottom) - var(--touch-target) - var(--space-6));
-  pointer-events: none;
-}
-
-.desktopDock[data-open="true"] .desktopPanel {
-  pointer-events: auto;
+  padding: 0;
 }
 
 .desktopHeader,
@@ -296,22 +329,13 @@
   border-color: color-mix(in srgb, var(--accent) 14%, transparent);
 }
 
+/* Assistant turns share the thread's left edge with user turns: no
+   decorative mark, so "Reading graph", streaming text and answers align. */
 .assistantShell {
   display: flex;
-  gap: var(--space-3);
-  align-items: flex-start;
   max-width: 100%;
 }
 
-.assistantMark {
-  flex: none;
-  width: 8px;
-  height: 8px;
-  margin-top: 0.45rem;
-  border-radius: var(--radius-full);
-  background: linear-gradient(135deg, var(--accent), var(--accent-2));
-  box-shadow: 0 0 10px color-mix(in srgb, var(--accent) 50%, transparent);
-}
 
 .assistantBody {
   flex: 1;
@@ -677,20 +701,24 @@
 .footer {
   flex: none;
   border-top: 1px solid var(--border);
-  padding: var(--space-4) var(--space-5);
+  padding: var(--space-5) var(--space-5) max(var(--space-3), env(safe-area-inset-bottom));
 }
 
+/* Repo name, directly above the input: a label aligned with the input's
+   text (its --space-4 inline padding). */
 .snapshotBar {
   display: flex;
   flex-direction: column;
   gap: 0;
-  margin: var(--space-1) 0 0;
+  margin: 0;
+  padding-inline: var(--space-4);
   min-width: 0;
 }
 
 .snapshotRepo {
   margin: 0;
-  user-select: text;
+  /* A footnote repeating the page title: chrome, not content. */
+  user-select: none;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -706,14 +734,20 @@
   border-top-color: color-mix(in srgb, var(--fg-subtle) 22%, transparent);
 }
 
-.thread:has(.emptyState) + .footer .snapshotBar {
-  margin-top: 0;
-}
-
 .thread:has(.emptyState) + .footer .snapshotRepo {
   font-size: 0.5625rem;
   letter-spacing: 0.04em;
   color: color-mix(in srgb, var(--fg-subtle) 68%, transparent);
+}
+
+/* Context row above the input: current focus/inspect facts, then any
+   dragged-in context chips. */
+.composerContext {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
 }
 
 .snapshotFacts {
@@ -721,18 +755,15 @@
   flex-wrap: nowrap;
   align-items: center;
   gap: var(--space-2);
-  margin: var(--space-1) 0 0;
+  margin: 0;
   padding: 0;
   list-style: none;
   min-width: 0;
   overflow: hidden;
-  /* One fact-chip row reserved so focus/inspect arrival does not grow the footer. */
-  min-height: calc(var(--text-xs) * 1.35 + 0.2em + 2px);
 }
 
 .snapshotFacts[data-empty="true"] {
-  /* Keep the reserved band; no visible chips yet. */
-  visibility: hidden;
+  display: none;
 }
 
 .snapshotFact {
@@ -860,19 +891,19 @@
 .composerForm {
   display: flex;
   align-items: flex-end;
-  gap: var(--space-2);
+  gap: var(--space-3);
 }
 
 .composerInput {
   flex: 1;
   min-width: 0;
   user-select: text;
-  min-height: 2.75rem;
+  min-height: 3rem;
   max-height: 10rem;
-  height: 2.75rem;
+  height: 3rem;
   resize: none;
   overflow-y: auto;
-  padding: var(--space-2) var(--space-3);
+  padding: var(--space-3) var(--space-4);
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-lg);
   background: var(--bg-raised);
@@ -902,8 +933,8 @@
 .sendButton {
   flex: none;
   min-width: auto;
-  min-height: 2.75rem;
-  padding: 0 var(--space-4);
+  min-height: 3rem;
+  padding: 0 var(--space-5);
   border-radius: var(--radius-lg);
   font-size: var(--text-sm);
   font-weight: 600;
@@ -930,7 +961,8 @@
   justify-content: center;
   align-items: center;
   z-index: 5;
-  padding: var(--space-2) var(--space-4) var(--space-1);
+  /* Last thing on the page (no shell footer): clears the home indicator. */
+  padding: var(--space-2) var(--space-4) max(var(--space-3), env(safe-area-inset-bottom));
   background: transparent;
   border-top: none;
   user-select: none;
@@ -995,17 +1027,6 @@
   box-shadow: var(--glass-highlight);
 }
 
-@keyframes agentDockIn {
-  from {
-    opacity: 0;
-    transform: translateY(12px) scale(0.98);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0) scale(1);
-  }
-}
-
 @keyframes agentMessageIn {
   from {
     opacity: 0;
@@ -1061,25 +1082,32 @@
 }
 
 @media (max-width: 700px) {
-  .desktopDock {
-    display: none;
-  }
-
   .tabBar {
     display: flex;
-  }
-
-  .thread,
-  .footer {
-    padding-inline: var(--space-3);
-  }
-
-  .mobileHeader {
-    padding: var(--space-3) var(--space-4) var(--space-2);
   }
 }
 
 @media (min-width: 701px) {
+  .desktopStage {
+    flex-direction: row;
+  }
+
+  /* The shell drops its right gutter while Agent is open (the pane runs to
+     the viewport edge); restore the same gutter between the card and the
+     seam so both sides of the graph stay symmetric. */
+  .chrome[data-agent-open="true"] .graphSurface {
+    padding-inline-end: var(--space-5);
+  }
+
+  .agentPane {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .panelShell.desktopPanel {
+    min-width: var(--agent-pane-width);
+  }
+
   .mobilePane,
   .mobilePaneActive {
     display: none !important;
@@ -1087,7 +1115,10 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .desktopPanel,
+  .agentPane {
+    transition: none;
+  }
+
   .messageRow,
   .emptyState {
     animation: none;

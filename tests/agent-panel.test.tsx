@@ -62,7 +62,7 @@ describe("Agent panel UI", () => {
     }
   });
 
-  test("composer starts compact with Chronos Ask control and reserved footer facts band", () => {
+  test("composer starts compact with Chronos Ask control and empty context marked hidden", () => {
     const html = renderToStaticMarkup(
       <AgentPanel owner="octocat" repo="Hello-World" history={SAMPLE_HISTORY} />,
     );
@@ -73,9 +73,27 @@ describe("Agent panel UI", () => {
     expect(html).toContain(">Ask<");
     expect(html).not.toContain("Send question");
     expect(html).toContain("octocat/Hello-World");
-    expect(html).toContain('aria-label="Graph context"');
-    // Facts row is always mounted (empty) so focus/inspect does not grow the footer.
-    expect(html).toContain('data-empty="true"');
+    // No focus/inspect yet: no context row at all.
+    expect(html).not.toContain('aria-label="Current graph focus"');
+  });
+
+  test("context pills sit above the input so it never moves (COA-811)", () => {
+    const html = renderToStaticMarkup(
+      <AgentPanel
+        owner="octocat"
+        repo="Hello-World"
+        history={SAMPLE_HISTORY}
+        selectedSha="d4d562e0000000000000000000000000000000000"
+      />,
+    );
+    const facts = html.indexOf('aria-label="Current graph focus"');
+    expect(facts).toBeGreaterThan(-1);
+    expect(html).toContain(">inspect<");
+    expect(facts).toBeLessThan(html.indexOf("<textarea"));
+    // Order: context pills, then the repo name, then the input.
+    const repoName = html.indexOf(">octocat/Hello-World<");
+    expect(facts).toBeLessThan(repoName);
+    expect(repoName).toBeLessThan(html.indexOf("<textarea"));
     // No chat-precedent You/Agent meta chrome in the shell.
     expect(html).not.toContain("You ·");
     expect(html).not.toContain("Agent ·");

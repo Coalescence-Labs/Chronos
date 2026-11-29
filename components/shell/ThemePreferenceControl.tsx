@@ -18,15 +18,15 @@ const OPTIONS: Array<{ value: ThemePreference; label: string; icon: React.ReactN
 ];
 
 type ThemePreferenceControlProps = {
-  /** Footer uses the collapsible mobile trigger; profile stays always expanded. */
-  variant?: "footer" | "profile";
+  /** Header: one trigger that opens the options (every width); profile stays expanded. */
+  variant?: "header" | "profile";
   /** Optional id of a visible "Theme" label (profile menu). */
   labelledBy?: string;
   className?: string;
 };
 
 export function ThemePreferenceControl({
-  variant = "footer",
+  variant = "header",
   labelledBy,
   className,
 }: ThemePreferenceControlProps) {
@@ -37,6 +37,7 @@ export function ThemePreferenceControl({
   );
   const [expanded, setExpanded] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
   const compact = variant === "profile";
 
   useThemeDocumentSync(preference);
@@ -61,7 +62,7 @@ export function ThemePreferenceControl({
 
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     // Profile: Left/Right only so Up/Down can leave the group into Account.
-    // Footer: full arrow roving (collapsed mobile + always-expanded desktop).
+    // Header: full arrow roving while the options are open.
     const delta = compact
       ? event.key === "ArrowRight"
         ? 1
@@ -95,6 +96,7 @@ export function ThemePreferenceControl({
     >
       {!compact ? (
         <button
+          ref={triggerRef}
           type="button"
           className={themeStyles.trigger}
           aria-expanded={expanded}
@@ -122,7 +124,14 @@ export function ThemePreferenceControl({
             className={themeStyles.option}
             aria-label={label}
             title={label}
-            onClick={() => writeThemePreference(value)}
+            onClick={() => {
+              writeThemePreference(value);
+              // Header: a pick closes the options and returns to the trigger.
+              if (!compact) {
+                setExpanded(false);
+                requestAnimationFrame(() => triggerRef.current?.focus());
+              }
+            }}
           >
             {icon}
           </button>

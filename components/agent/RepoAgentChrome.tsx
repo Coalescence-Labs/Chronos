@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type KeyboardEvent, type ReactNode } from "react";
+import { useEffect, useState, type KeyboardEvent, type ReactNode } from "react";
 import { AgentPanel } from "./AgentPanel";
 import { AgentMark } from "./AgentMark";
 import type { AgentBranchFocus } from "@/lib/agent/chat-context";
@@ -64,6 +64,23 @@ export function RepoAgentChrome({
   children,
 }: RepoAgentChromeProps) {
   const [mobileTab, setMobileTab] = useState<MobileTab>("graph");
+  // Keep the desktop thread mounted after the first open.
+  const [desktopMounted, setDesktopMounted] = useState(desktopOpen);
+
+  if (desktopOpen && !desktopMounted) setDesktopMounted(true);
+
+  useEffect(() => {
+    if (!desktopOpen) return;
+    const onKey = (event: globalThis.KeyboardEvent) => {
+      // Skip an Escape something inside already handled (the graph clearing
+      // a trace or selection, the branch finder closing): one press, one job.
+      if (event.key !== "Escape" || event.defaultPrevented) return;
+      event.preventDefault();
+      onDesktopOpenChange(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [desktopOpen, onDesktopOpenChange]);
 
   const panelProps = {
     owner,
@@ -79,6 +96,7 @@ export function RepoAgentChrome({
   } as const;
 
   const agentAvailable = !repoPrivate;
+  const agentOpen = desktopOpen && agentAvailable;
 
   const onTabListKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
@@ -91,34 +109,54 @@ export function RepoAgentChrome({
   };
 
   return (
-    <div className={styles.chrome}>
-      <div
-        id="repo-panel-graph"
-        role="tabpanel"
-        aria-labelledby="repo-tab-graph"
-        className={mobileTab === "agent" ? styles.graphPaneHidden : styles.graphPane}
-      >
-        {children}
-      </div>
-
-      <div
-        id="repo-panel-agent"
-        role="tabpanel"
-        aria-labelledby="repo-tab-agent"
-        className={mobileTab === "agent" ? styles.mobilePaneActive : styles.mobilePane}
-      >
-        <AgentPanel layout="mobile" {...panelProps} />
-      </div>
-
-      {desktopOpen ? (
-        <div className={styles.desktopDock} data-open="true">
-          <AgentPanel
-            layout="desktop"
-            {...panelProps}
-            onMinimize={() => onDesktopOpenChange(false)}
-          />
+    <div
+      className={styles.chrome}
+      data-flush-bottom=""
+      data-agent-open={agentOpen ? "true" : undefined}
+      data-mobile-tab={mobileTab}
+    >
+      <div className={styles.desktopStage}>
+        <div
+          id="repo-panel-graph"
+          role="tabpanel"
+          aria-labelledby="repo-tab-graph"
+          className={
+            mobileTab === "agent" ? styles.graphPaneHidden : styles.graphSurface
+          }
+        >
+          {children}
         </div>
-      ) : null}
+
+        {agentAvailable && desktopMounted ? (
+          <aside
+            className={styles.agentPane}
+            data-open={agentOpen ? "true" : undefined}
+            aria-hidden={!agentOpen}
+            inert={!agentOpen ? true : undefined}
+            // Fallback only: .agentPane's own display rules win when the
+            // stylesheet loads (keeping the close transition). If it ever
+            // doesn't (e.g. a stale hot-reload), a closed Agent stays hidden
+            // instead of stacking under the graph.
+            hidden={!agentOpen || undefined}
+          >
+            <AgentPanel
+              layout="desktop"
+              {...panelProps}
+              onMinimize={() => onDesktopOpenChange(false)}
+            />
+          </aside>
+        ) : null}
+
+        <div
+          id="repo-panel-agent"
+          role="tabpanel"
+          aria-labelledby="repo-tab-agent"
+          className={mobileTab === "agent" ? styles.mobilePaneActive : styles.mobilePane}
+          hidden={mobileTab !== "agent" || undefined}
+        >
+          <AgentPanel layout="mobile" {...panelProps} />
+        </div>
+      </div>
 
       <nav className={styles.tabBar} aria-label="Repo view">
         <div

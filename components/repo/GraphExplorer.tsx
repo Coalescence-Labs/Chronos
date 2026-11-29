@@ -170,10 +170,12 @@ export function GraphExplorer({
 
   const focusedBranch = useMemo((): AgentBranchFocus | null => {
     if (!tracedTip) return null;
-    const { lineBySha } = attributeBranches(view, layout);
+    // Same attribution as the graph (default branch claims shared history
+    // first), so "focused" names the branch the user actually sees traced.
+    const { lineBySha } = attributeBranches(view, layout, defaultBranch);
     const line = lineBySha.get(tracedTip);
     return line ? { name: line.name, tipSha: line.tipSha } : null;
-  }, [tracedTip, view, layout]);
+  }, [tracedTip, view, layout, defaultBranch]);
 
   // Layout cost (COA-98): report once per size bucket reached this mount — as a
   // live repo streams in (100 → 2k → …) we capture cost at each scale, and for
@@ -331,41 +333,45 @@ export function GraphExplorer({
         onTracedTipChange={setTracedTip}
         lensShas={lensShas}
         onNearEnd={onNearEnd}
-      />
-      <InspectionSurface
-        open={selected !== undefined}
-        onClose={() => setSelectedSha(null)}
-        title={selected ? `Commit ${selected.sha.slice(0, 7)}` : "Commit"}
-      >
-        {selected && (
-          <dl className={styles.details}>
-            <dt>Message</dt>
-            <dd>{selected.message}</dd>
-            <dt>Author</dt>
-            <dd>{selected.author}</dd>
-            <dt>Date</dt>
-            <dd>{new Date(selected.date).toLocaleString()}</dd>
-            <dt>SHA</dt>
-            <dd>
-              <CopyButton value={selected.sha} label="Copy full SHA">
-                {selected.sha}
-              </CopyButton>
-            </dd>
-            <dt>{selected.parents.length === 1 ? "Parent" : "Parents"}</dt>
-            <dd className={styles.mono}>
-              {selected.parents.length === 0
-                ? "none (root commit)"
-                : selected.parents.map((p) => p.slice(0, 7)).join(", ")}
-            </dd>
-            {selectedRefs.length > 0 && (
-              <>
-                <dt>Refs</dt>
-                <dd>{selectedRefs.map((ref) => ref.name).join(", ")}</dd>
-              </>
+        defaultBranch={defaultBranch}
+        aside={
+          <InspectionSurface
+            docked
+            open={selected !== undefined}
+            onClose={() => setSelectedSha(null)}
+            title={selected ? `Commit ${selected.sha.slice(0, 7)}` : "Commit"}
+          >
+            {selected && (
+              <dl className={styles.details}>
+                <dt>Message</dt>
+                <dd>{selected.message}</dd>
+                <dt>Author</dt>
+                <dd>{selected.author}</dd>
+                <dt>Date</dt>
+                <dd>{new Date(selected.date).toLocaleString()}</dd>
+                <dt>SHA</dt>
+                <dd>
+                  <CopyButton value={selected.sha} label="Copy full SHA">
+                    {selected.sha}
+                  </CopyButton>
+                </dd>
+                <dt>{selected.parents.length === 1 ? "Parent" : "Parents"}</dt>
+                <dd className={styles.mono}>
+                  {selected.parents.length === 0
+                    ? "none (root commit)"
+                    : selected.parents.map((p) => p.slice(0, 7)).join(", ")}
+                </dd>
+                {selectedRefs.length > 0 && (
+                  <>
+                    <dt>Refs</dt>
+                    <dd>{selectedRefs.map((ref) => ref.name).join(", ")}</dd>
+                  </>
+                )}
+              </dl>
             )}
-          </dl>
-        )}
-      </InspectionSurface>
+          </InspectionSurface>
+        }
+      />
     </div>
     </RepoAgentChrome>
   );
