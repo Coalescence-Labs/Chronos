@@ -1,10 +1,17 @@
 import { describe, expect, test } from "bun:test";
 import {
+  FINDER_DEBOUNCE_MS,
+  FINDER_DEBOUNCE_THRESHOLD,
+  FINDER_RESULT_LIMIT,
   branchCountLabel,
   branchPrefix,
   fitRail,
   formatTipAge,
   groupBranches,
+  indexBranches,
+  matchQuality,
+  searchBranches,
+  searchDelay,
   type ActiveBranch,
 } from "@/lib/graph";
 
@@ -38,6 +45,12 @@ describe("fitRail (COA-811)", () => {
     expect(fitRail(ends, 230 - 80 - 8, 80, 8, true)).toEqual({ visible: 4, more: false });
   });
 
+  test("branches beyond the rendered chips force the control and its room", () => {
+    // Everything rendered would fit, but more exist past the render limit.
+    expect(fitRail(ends, 230, 80, 8, false, true)).toEqual({ visible: 2, more: true });
+    expect(fitRail([], 230, 80, 8, false, true)).toEqual({ visible: 0, more: true });
+  });
+
   test("a rail too narrow for any chip still offers the control", () => {
     expect(fitRail(ends, 60, 80, 8, false)).toEqual({ visible: 0, more: true });
     expect(fitRail([], 60, 80, 8, false)).toEqual({ visible: 0, more: false });
@@ -64,19 +77,92 @@ describe("groupBranches (COA-811)", () => {
     expect(groups[3]?.items.map((b) => b.name)).toEqual(["claude/x", "rabbit-hole"]);
   });
 
-  test("filter keeps names containing every term, case-insensitive, with stable groups", () => {
-    const groups = groupBranches(ranked, "PR 2");
-    expect(groups.map((g) => g.label)).toEqual(["pr-assets/"]);
-    expect(groups[0]?.items.map((b) => b.name)).toEqual(["pr-assets/2"]);
-    // A prefix group stays a group even when the filter leaves one member.
-    expect(groupBranches(ranked, "feat/b").map((g) => g.label)).toEqual(["feat/"]);
-    expect(groupBranches(ranked, "zzz")).toEqual([]);
-  });
-
   test("branchPrefix", () => {
     expect(branchPrefix("feat/a/b")).toBe("feat/");
     expect(branchPrefix("main")).toBeNull();
     expect(branchPrefix("/odd")).toBeNull();
+  });
+});
+
+describe("searchBranches (COA-811)", () => {
+  const ranked = [
+    branch("main", "default"),
+    branch("develop", "staging"),
+    branch("feat/memory-feedback", "open", 1),
+    branch("pr-assets/181", "open", 2),
+    branch("memory-upgrade-v2", "open", 3),
+    branch("feat/speak-realtime-agent", "open", 4),
+    branch("fix/summarizer-user-turn", "open", 5),
+    branch("feat/memory-context-mindmap", "open", 6),
+  ];
+  const index = indexBranches(ranked);
+  const names = (query: string) =>
+    searchBranches(index, query).groups.flatMap((g) => g.items.map((b) => b.name));
+
+  test("empty query is the grouped browse view", () => {
+    const result = searchBranches(index, "  ");
+    expect(result.groups.map((g) => g.label)).toEqual(["Pinned", "feat/", "Other"]);
+    expect(result.matched).toBe(ranked.length);
+  });
+
+  test("typing gives one flat list ranked by match quality, then recency", () => {
+    // "memory": name start (memory-upgrade-v2) beats segment starts
+    // (feat/memory-…), which keep their rank order between themselves.
+    expect(names("memory")).toEqual([
+      "memory-upgrade-v2",
+      "feat/memory-feedback",
+      "feat/memory-context-mindmap",
+    ]);
+    expect(searchBranches(index, "memory").groups.map((g) => g.label)).toEqual(["Matches"]);
+  });
+
+  test("every term must match, case-insensitive; exact names come first", () => {
+    expect(names("FEAT agent")).toEqual(["feat/speak-realtime-agent"]);
+    expect(names("main")).toEqual(["main"]);
+    expect(names("zzz")).toEqual([]);
+    expect(searchBranches(index, "zzz").matched).toBe(0);
+  });
+
+  test("matchQuality tiers", () => {
+    expect(matchQuality("main", ["main"])).toBe(0);
+    expect(matchQuality("main-old", ["main"])).toBe(1);
+    expect(matchQuality("feat/main", ["main"])).toBe(2);
+    expect(matchQuality("fix_user", ["user"])).toBe(2);
+    expect(matchQuality("domain", ["main"])).toBe(3);
+    expect(matchQuality("domain", ["main", "x"])).toBe(-1);
+  });
+
+  test("results are capped; matched still reports the full count", () => {
+    const many = indexBranches(
+      Array.from({ length: 1500 }, (_, i) => branch(`feat/b-${i}`, "open", i)),
+    );
+    const browse = searchBranches(many, "");
+    expect(browse.shown).toBe(FINDER_RESULT_LIMIT);
+    expect(browse.groups.flatMap((g) => g.items)).toHaveLength(FINDER_RESULT_LIMIT);
+    expect(browse.matched).toBe(1500);
+    const typed = searchBranches(many, "b-1");
+    expect(typed.shown).toBe(FINDER_RESULT_LIMIT);
+    expect(typed.matched).toBeGreaterThan(FINDER_RESULT_LIMIT);
+  });
+
+  test("searching 5,000 branches stays well inside a frame budget", () => {
+    const big = Array.from({ length: 5000 }, (_, i) =>
+      branch(`${["feat", "fix", "pr-assets", "chore"][i % 4]}/topic-${i}-${(i * 7919) % 1000}`, "open", i),
+    );
+    const started = performance.now();
+    const bigIndex = indexBranches(big);
+    for (const query of ["f", "fe", "fea", "feat", "feat/", "feat/t", "feat/topic-4", "7"]) {
+      searchBranches(bigIndex, query);
+    }
+    // Index + 8 keystrokes; generous for CI, but catches accidental O(n²).
+    expect(performance.now() - started).toBeLessThan(100);
+  });
+
+  test("debounce only for very large repos", () => {
+    expect(searchDelay(27)).toBe(0);
+    expect(searchDelay(FINDER_DEBOUNCE_THRESHOLD)).toBe(0);
+    expect(searchDelay(FINDER_DEBOUNCE_THRESHOLD + 1)).toBe(FINDER_DEBOUNCE_MS);
+    expect(FINDER_DEBOUNCE_MS).toBe(250);
   });
 });
 
@@ -110,6 +196,9 @@ describe("rail styles", () => {
     expect(css).toMatch(/\.branchRailItem\[data-concealed\]\s*\{[^}]*visibility:\s*hidden/);
     expect(css).toMatch(/\.branchRailMore::after\s*\{[^}]*min-height:\s*var\(--touch-target\)/);
     expect(css).toMatch(/\.branchFinder:popover-open\s*\{[^}]*display:\s*flex/);
+    // Finder rows enter from the left with a capped stagger, off for reduced motion.
+    expect(css).toMatch(/@keyframes branchFinderIn\s*\{\s*from\s*\{[^}]*translateX\(calc\(var\(--space-3\) \* -1\)\)/);
+    expect(css).toMatch(/animation-delay:\s*calc\(min\(var\(--i, 0\), 12\)/);
   });
 
   test("grab cursor only while Agent is open to receive a drag", async () => {

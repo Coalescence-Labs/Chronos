@@ -128,7 +128,8 @@ test("desktop commit inspector docks in the graph card without moving lanes (COA
 });
 
 test("active branches fit one line; the finder filters, traces and closes cleanly (COA-811)", async ({ page, isMobile }) => {
-  if (!isMobile) await page.setViewportSize({ width: 1000, height: 640 });
+  // Phone at 360 (narrow Android) to keep the finder honest at the edge.
+  await page.setViewportSize(isMobile ? { width: 360, height: 780 } : { width: 1000, height: 640 });
   await page.goto("/demo");
   if (!isMobile) await page.getByRole("button", { name: "Open Chronos Agent" }).click();
 
@@ -152,6 +153,11 @@ test("active branches fit one line; the finder filters, traces and closes cleanl
   await expect(finder).toBeVisible();
   const input = finder.getByRole("combobox");
   await expect(input).toBeFocused();
+  // The finder sits inside the graph card, edge to edge at most.
+  const card = (await page.getByRole("listbox", { name: /commit graph/i }).boundingBox())!;
+  const panel = (await finder.boundingBox())!;
+  expect(panel.x).toBeGreaterThanOrEqual(card.x - 1);
+  expect(panel.x + panel.width).toBeLessThanOrEqual(card.x + card.width + 1);
   await expect(finder.getByRole("option")).toHaveCount(5);
 
   await input.fill("open-edges");

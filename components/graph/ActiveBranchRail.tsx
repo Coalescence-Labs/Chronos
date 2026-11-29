@@ -13,10 +13,14 @@ import {
 } from "react";
 import { setAgentContextDragData } from "@/lib/agent/chat-context";
 import {
+  FINDER_RESULT_LIMIT,
+  RAIL_RENDER_LIMIT,
   branchCountLabel,
   fitRail,
   formatTipAge,
-  groupBranches,
+  indexBranches,
+  searchBranches,
+  searchDelay,
   stapleRole,
   type ActiveBranch,
   type RailFit,
@@ -75,6 +79,9 @@ function isEditable(target: EventTarget | null): boolean {
 export function ActiveBranchRail({ branches, tracedTip = null, onActivate }: ActiveBranchRailProps) {
   const pinned = useMemo(() => branches.filter(isPinned), [branches]);
   const ranked = useMemo(() => branches.filter((branch) => !isPinned(branch)), [branches]);
+  // No screen fits more than RAIL_RENDER_LIMIT chips on one line, so huge
+  // repos never render thousands of concealed chips.
+  const rendered = useMemo(() => ranked.slice(0, RAIL_RENDER_LIMIT), [ranked]);
 
   const railRef = useRef<HTMLDivElement>(null);
   const stripRef = useRef<HTMLUListElement>(null);
@@ -92,15 +99,16 @@ export function ActiveBranchRail({ branches, tracedTip = null, onActivate }: Act
     // A hidden control measures 0; keep the last real width.
     if (moreRef.current?.offsetWidth) moreWidth.current = moreRef.current.offsetWidth;
     const stripWidth = strip.clientWidth;
+    const truncated = strip.dataset.truncated === "true";
     setFit((prev) => {
-      const next = fitRail(ends, stripWidth, moreWidth.current, gap, Boolean(prev?.more));
+      const next = fitRail(ends, stripWidth, moreWidth.current, gap, Boolean(prev?.more), truncated);
       return prev && prev.visible === next.visible && prev.more === next.more ? prev : next;
     });
   }, []);
 
   useLayoutEffect(() => {
     measure();
-  }, [measure, ranked]);
+  }, [measure, rendered]);
 
   useEffect(() => {
     const rail = railRef.current;
@@ -121,7 +129,7 @@ export function ActiveBranchRail({ branches, tracedTip = null, onActivate }: Act
     if (fit?.more) measure();
   }, [fit?.more, measure]);
 
-  const visible = fit ? fit.visible : ranked.length;
+  const visible = fit ? fit.visible : rendered.length;
   const hidden = ranked.slice(visible);
   const hiddenTraced = hidden.some((branch) => branch.tipSha === tracedTip);
 
@@ -169,13 +177,56 @@ export function ActiveBranchRail({ branches, tracedTip = null, onActivate }: Act
   const listId = `${finderId}-list`;
   const finderRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  const listRef = useRef<HTMLDivElement>(null);
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
+  // The query filtering runs on: immediate for small repos, after a typing
+  // pause for very large ones (searchDelay).
+  const [appliedQuery, setAppliedQuery] = useState("");
   const [active, setActive] = useState(0);
   const [now, setNow] = useState(0);
+  // Rows rendered so far; grows a page at a time as the list is scrolled.
+  const [limit, setLimit] = useState(FINDER_RESULT_LIMIT);
 
-  const groups = useMemo(() => (open ? groupBranches(branches, query) : []), [open, branches, query]);
+  const index = useMemo(() => indexBranches(branches), [branches]);
+  const delay = searchDelay(branches.length);
+  const effectiveQuery = delay === 0 ? query : appliedQuery;
+
+  useEffect(() => {
+    if (delay === 0 || query === appliedQuery) return;
+    const timer = setTimeout(() => {
+      setAppliedQuery(query);
+      setActive(0);
+      setLimit(FINDER_RESULT_LIMIT);
+    }, delay);
+    return () => clearTimeout(timer);
+  }, [delay, query, appliedQuery]);
+
+  const result = useMemo(
+    () => (open ? searchBranches(index, effectiveQuery, limit) : null),
+    [open, index, effectiveQuery, limit],
+  );
+  const hasMore = Boolean(result && result.shown < result.matched);
+
+  // A new query starts at the top, so a deep scroll can't page in a stale tail.
+  useLayoutEffect(() => {
+    if (listRef.current) listRef.current.scrollTop = 0;
+  }, [effectiveQuery]);
+  const loadMore = useCallback(() => {
+    if (hasMore) setLimit((current) => current + FINDER_RESULT_LIMIT);
+  }, [hasMore]);
+  const groups = useMemo(() => result?.groups ?? [], [result]);
   const flat = useMemo(() => groups.flatMap((group) => group.items), [groups]);
+  // Entry stagger order: group headers and rows interleaved, top to bottom.
+  const stagger = useMemo(() => {
+    const order = new Map<string, number>();
+    let n = 0;
+    for (const group of groups) {
+      order.set(group.key, n++);
+      for (const branch of group.items) order.set(branch.name, n++);
+    }
+    return order;
+  }, [groups]);
   const activeIndex = Math.min(active, Math.max(0, flat.length - 1));
   const activeBranch = flat[activeIndex];
 
@@ -187,18 +238,22 @@ export function ActiveBranchRail({ branches, tracedTip = null, onActivate }: Act
     if (!finder || !rail) return;
     const gap = tokenPx("--space-2", 8);
     const railRect = rail.getBoundingClientRect();
-    const contentRight = railRect.right - parseFloat(getComputedStyle(rail).paddingRight);
+    const railStyle = getComputedStyle(rail);
+    const contentLeft = railRect.left + parseFloat(railStyle.paddingLeft);
+    const contentRight = railRect.right - parseFloat(railStyle.paddingRight);
     const anchorRight = moreRef.current?.offsetWidth
       ? moreRef.current.getBoundingClientRect().right
       : contentRight;
-    const width = Math.min(340, window.innerWidth - gap * 2);
+    // Never wider than the rail's content box, so narrow phones keep it
+    // inside the card edge to edge.
+    const width = Math.min(340, anchorRight - contentLeft);
     const top = railRect.bottom + gap;
-    const right = Math.max(gap, window.innerWidth - anchorRight);
+    const right = window.innerWidth - anchorRight;
     const style: CSSProperties = {
       top: `${top}px`,
       right: `${right}px`,
       width: `${width}px`,
-      maxHeight: `${Math.max(180, window.innerHeight - top - gap * 2)}px`,
+      maxHeight: `${Math.max(0, window.innerHeight - top - gap)}px`,
     };
     Object.assign(finder.style, style);
   }, []);
@@ -233,7 +288,9 @@ export function ActiveBranchRail({ branches, tracedTip = null, onActivate }: Act
       if ((event as ToggleEvent).newState !== "open") return;
       position();
       setQuery("");
+      setAppliedQuery("");
       setActive(0);
+      setLimit(FINDER_RESULT_LIMIT);
       setNow(Date.now());
     };
     const onToggle = (event: Event) => {
@@ -283,17 +340,26 @@ export function ActiveBranchRail({ branches, tracedTip = null, onActivate }: Act
   };
 
   const onFinderKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
-    if (flat.length === 0) return;
+    if (flat.length === 0 && event.key !== "Enter") return;
     if (event.key === "ArrowDown" || event.key === "ArrowUp") {
       event.preventDefault();
       const step = event.key === "ArrowDown" ? 1 : -1;
+      // Arrowing past the last loaded row loads the next page instead of wrapping.
+      if (step === 1 && activeIndex === flat.length - 1 && hasMore) {
+        loadMore();
+        setActive(activeIndex + 1);
+        return;
+      }
       setActive((activeIndex + step + flat.length) % flat.length);
     } else if (event.key === "Home" || event.key === "End") {
       event.preventDefault();
       setActive(event.key === "Home" ? 0 : flat.length - 1);
-    } else if (event.key === "Enter" && activeBranch) {
+    } else if (event.key === "Enter") {
       event.preventDefault();
-      choose(activeBranch);
+      // Mid-debounce, act on what's typed rather than the stale list.
+      const target =
+        effectiveQuery === query ? activeBranch : searchBranches(index, query, 1).groups[0]?.items[0];
+      if (target) choose(target);
     }
   };
 
@@ -310,8 +376,12 @@ export function ActiveBranchRail({ branches, tracedTip = null, onActivate }: Act
       {pinned.length > 0 && ranked.length > 0 && (
         <span className={styles.branchRailDivider} aria-hidden="true" />
       )}
-      <ul ref={stripRef} className={styles.branchRailList}>
-        {ranked.map((branch, index) => chip(branch, index >= visible))}
+      <ul
+        ref={stripRef}
+        className={styles.branchRailList}
+        data-truncated={ranked.length > rendered.length || undefined}
+      >
+        {rendered.map((branch, index) => chip(branch, index >= visible))}
       </ul>
       <button
         ref={moreRef}
@@ -352,15 +422,33 @@ export function ActiveBranchRail({ branches, tracedTip = null, onActivate }: Act
           autoComplete="off"
           onChange={(event) => {
             setQuery(event.target.value);
-            setActive(0);
+            if (delay === 0) {
+              setActive(0);
+              setLimit(FINDER_RESULT_LIMIT);
+            }
           }}
           onKeyDown={onFinderKeyDown}
         />
-        <div id={listId} role="listbox" aria-label="Matching branches" className={styles.branchFinderList}>
+        <div
+          ref={listRef}
+          id={listId}
+          role="listbox"
+          aria-label="Matching branches"
+          className={styles.branchFinderList}
+          onScroll={(event) => {
+            const list = event.currentTarget;
+            // Infinite scroll: load the next page within ~8 rows of the end.
+            if (list.scrollTop + list.clientHeight >= list.scrollHeight - 288) loadMore();
+          }}
+        >
           {open && flat.length === 0 && <p className={styles.branchFinderEmpty}>No branches match</p>}
           {groups.map((group) => (
             <div key={group.key} role="group" aria-labelledby={`${finderId}-g-${group.key}`}>
-              <div id={`${finderId}-g-${group.key}`} className={styles.branchFinderGroup}>
+              <div
+                id={`${finderId}-g-${group.key}`}
+                className={styles.branchFinderGroup}
+                style={{ "--i": stagger.get(group.key) ?? 0 } as CSSProperties}
+              >
                 {group.label}
                 <span className={styles.branchFinderGroupCount}>{group.items.length}</span>
               </div>
@@ -373,6 +461,8 @@ export function ActiveBranchRail({ branches, tracedTip = null, onActivate }: Act
                     role="option"
                     aria-selected={selected}
                     className={styles.branchFinderItem}
+                    style={{ "--i": stagger.get(branch.name) ?? 0 } as CSSProperties}
+                    data-appended={(stagger.get(branch.name) ?? 0) > FINDER_RESULT_LIMIT + groups.length || undefined}
                     data-traced={branch.tipSha === tracedTip || undefined}
                     onPointerMove={() => setActive(flat.indexOf(branch))}
                     onMouseDown={(event) => event.preventDefault()} // keep focus in the input
@@ -386,6 +476,11 @@ export function ActiveBranchRail({ branches, tracedTip = null, onActivate }: Act
               })}
             </div>
           ))}
+          {result && hasMore && (
+            <p className={styles.branchFinderMore} aria-live="polite">
+              Showing {result.shown.toLocaleString()} of {result.matched.toLocaleString()} · scroll or type to narrow
+            </p>
+          )}
         </div>
       </div>
     </div>
