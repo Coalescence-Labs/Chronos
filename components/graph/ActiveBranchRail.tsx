@@ -1,85 +1,393 @@
 "use client";
 
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+  type KeyboardEvent,
+} from "react";
 import { setAgentContextDragData } from "@/lib/agent/chat-context";
-import { stapleRole, type ActiveBranch } from "@/lib/graph";
+import {
+  branchCountLabel,
+  fitRail,
+  formatTipAge,
+  groupBranches,
+  stapleRole,
+  type ActiveBranch,
+  type RailFit,
+} from "@/lib/graph";
 import { branchColor } from "./geometry";
 import styles from "./graph.module.css";
 
 /**
- * Stable ranked catalog of live active branches (≤25). Not tip-row labels —
- * a Glance-era overview of what's still open, in trunk → staging → tip order.
+ * One-line ranked catalog of live active branches (COA-811). Staples (default
+ * and staging) are pinned; then as many of the most recent branches as fit.
+ * The rest collapse into "+N more", which opens a finder over every active
+ * branch: filter, grouped by prefix, keyboard-first ("/" opens it).
  */
 
 export interface ActiveBranchRailProps {
   branches: readonly ActiveBranch[];
-  totalCount: number;
   tracedTip?: string | null;
   onActivate: (branch: ActiveBranch) => void;
 }
+
+/** Until measured, assume a typical "+NN more" width. */
+const MORE_WIDTH_ESTIMATE = 88;
 
 function branchRole(branch: ActiveBranch): "main" | "develop" | undefined {
   const role = stapleRole(branch.name, branch.kind === "default" ? branch.name : undefined);
   return role === "trunk" ? "main" : role;
 }
 
-export function ActiveBranchRail({
-  branches,
-  totalCount,
-  tracedTip = null,
-  onActivate,
-}: ActiveBranchRailProps) {
+function colorOf(branch: ActiveBranch): string {
+  return branchColor(branch.name, branch.lane, branch.kind === "default" ? branch.name : undefined);
+}
+
+const isPinned = (branch: ActiveBranch) => branch.kind === "default" || branch.kind === "staging";
+
+/** Resolve a spacing token (e.g. --space-2) to pixels, so JS positioning
+ *  uses the same scale as the CSS. */
+function tokenPx(name: string, fallback: number): number {
+  const root = document.documentElement;
+  const raw = getComputedStyle(root).getPropertyValue(name).trim();
+  const value = parseFloat(raw);
+  if (Number.isNaN(value)) return fallback;
+  if (raw.endsWith("rem")) return value * parseFloat(getComputedStyle(root).fontSize);
+  return value;
+}
+
+function isEditable(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) return false;
+  return (
+    target.isContentEditable ||
+    target instanceof HTMLInputElement ||
+    target instanceof HTMLTextAreaElement ||
+    target instanceof HTMLSelectElement
+  );
+}
+
+export function ActiveBranchRail({ branches, tracedTip = null, onActivate }: ActiveBranchRailProps) {
+  const pinned = useMemo(() => branches.filter(isPinned), [branches]);
+  const ranked = useMemo(() => branches.filter((branch) => !isPinned(branch)), [branches]);
+
+  const railRef = useRef<HTMLDivElement>(null);
+  const stripRef = useRef<HTMLUListElement>(null);
+  const moreRef = useRef<HTMLButtonElement>(null);
+  const moreWidth = useRef(MORE_WIDTH_ESTIMATE);
+  // null = unmeasured (server render / first paint): every chip renders.
+  const [fit, setFit] = useState<RailFit | null>(null);
+
+  const measure = useCallback(() => {
+    const strip = stripRef.current;
+    if (!strip) return;
+    const items = Array.from(strip.children) as HTMLElement[];
+    const ends = items.map((item) => item.offsetLeft + item.offsetWidth);
+    const gap = parseFloat(getComputedStyle(railRef.current ?? strip).columnGap) || 0;
+    // A hidden control measures 0; keep the last real width.
+    if (moreRef.current?.offsetWidth) moreWidth.current = moreRef.current.offsetWidth;
+    const stripWidth = strip.clientWidth;
+    setFit((prev) => {
+      const next = fitRail(ends, stripWidth, moreWidth.current, gap, Boolean(prev?.more));
+      return prev && prev.visible === next.visible && prev.more === next.more ? prev : next;
+    });
+  }, []);
+
+  useLayoutEffect(() => {
+    measure();
+  }, [measure, ranked]);
+
+  useEffect(() => {
+    const rail = railRef.current;
+    if (!rail) return;
+    const observer = new ResizeObserver(() => measure());
+    observer.observe(rail);
+    // Web fonts change chip widths without changing the rail's width.
+    let live = true;
+    document.fonts?.ready.then(() => live && measure());
+    return () => {
+      live = false;
+      observer.disconnect();
+    };
+  }, [measure]);
+
+  // The "+N more" control's own label can change width (+3 → +23).
+  useLayoutEffect(() => {
+    if (fit?.more) measure();
+  }, [fit?.more, measure]);
+
+  const visible = fit ? fit.visible : ranked.length;
+  const hidden = ranked.slice(visible);
+  const hiddenTraced = hidden.some((branch) => branch.tipSha === tracedTip);
+
+  const chip = (branch: ActiveBranch, concealed = false) => {
+    const traced = tracedTip === branch.tipSha;
+    const color = colorOf(branch);
+    return (
+      <li
+        key={branch.name}
+        className={styles.branchRailItem}
+        data-concealed={concealed || undefined}
+        aria-hidden={concealed || undefined}
+      >
+        <button
+          type="button"
+          className={styles.branchRailBadge}
+          data-kind={branch.kind}
+          data-branch-role={branchRole(branch)}
+          data-traced={traced || undefined}
+          style={{ color, borderColor: color }}
+          title={`${branch.name} — jump to tip and trace`}
+          aria-pressed={traced}
+          tabIndex={concealed ? -1 : undefined}
+          draggable
+          onDragStart={(event) => {
+            setAgentContextDragData(event.dataTransfer, {
+              kind: "branch",
+              sha: branch.tipSha,
+              label: branch.name,
+            });
+          }}
+          onClick={(event) => {
+            event.stopPropagation();
+            onActivate(branch);
+          }}
+        >
+          {branch.name}
+        </button>
+      </li>
+    );
+  };
+
+  // ── Finder ────────────────────────────────────────────────────────────
+  const finderId = useId();
+  const listId = `${finderId}-list`;
+  const finderRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState("");
+  const [active, setActive] = useState(0);
+  const [now, setNow] = useState(0);
+
+  const groups = useMemo(() => (open ? groupBranches(branches, query) : []), [open, branches, query]);
+  const flat = useMemo(() => groups.flatMap((group) => group.items), [groups]);
+  const activeIndex = Math.min(active, Math.max(0, flat.length - 1));
+  const activeBranch = flat[activeIndex];
+
+  // Sits just inside the card: a --space-2 gap below the rail's bottom
+  // border, right edge flush with the rail's content edge ("+N more").
+  const position = useCallback(() => {
+    const finder = finderRef.current;
+    const rail = railRef.current;
+    if (!finder || !rail) return;
+    const gap = tokenPx("--space-2", 8);
+    const railRect = rail.getBoundingClientRect();
+    const contentRight = railRect.right - parseFloat(getComputedStyle(rail).paddingRight);
+    const anchorRight = moreRef.current?.offsetWidth
+      ? moreRef.current.getBoundingClientRect().right
+      : contentRight;
+    const width = Math.min(340, window.innerWidth - gap * 2);
+    const top = railRect.bottom + gap;
+    const right = Math.max(gap, window.innerWidth - anchorRight);
+    const style: CSSProperties = {
+      top: `${top}px`,
+      right: `${right}px`,
+      width: `${width}px`,
+      maxHeight: `${Math.max(180, window.innerHeight - top - gap * 2)}px`,
+    };
+    Object.assign(finder.style, style);
+  }, []);
+
+  // Native popover focusing: an [autofocus] descendant is focused
+  // synchronously on show, so keys never race to the trigger.
+  useEffect(() => {
+    inputRef.current?.setAttribute("autofocus", "");
+  }, []);
+
+  // While open, Escape belongs to the finder alone. Capture phase runs before
+  // the Agent's window handler (which would close Agent and cancel the
+  // popover's own dismissal) and GraphView's selection clear.
+  useEffect(() => {
+    const onKey = (event: globalThis.KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      const finder = finderRef.current;
+      if (!finder?.matches(":popover-open")) return;
+      event.stopImmediatePropagation();
+      event.preventDefault();
+      finder.hidePopover();
+      if (moreRef.current?.offsetWidth) moreRef.current.focus();
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, []);
+
+  useEffect(() => {
+    const finder = finderRef.current;
+    if (!finder) return;
+    const onBeforeToggle = (event: Event) => {
+      if ((event as ToggleEvent).newState !== "open") return;
+      position();
+      setQuery("");
+      setActive(0);
+      setNow(Date.now());
+    };
+    const onToggle = (event: Event) => {
+      const opening = (event as ToggleEvent).newState === "open";
+      setOpen(opening);
+      if (opening) inputRef.current?.focus();
+    };
+    finder.addEventListener("beforetoggle", onBeforeToggle);
+    finder.addEventListener("toggle", onToggle);
+    return () => {
+      finder.removeEventListener("beforetoggle", onBeforeToggle);
+      finder.removeEventListener("toggle", onToggle);
+    };
+  }, [position]);
+
+  useEffect(() => {
+    if (!open) return;
+    const onResize = () => position();
+    window.addEventListener("resize", onResize);
+    return () => window.removeEventListener("resize", onResize);
+  }, [open, position]);
+
+  // "/" opens the finder from anywhere that isn't a text field.
+  useEffect(() => {
+    const onKey = (event: globalThis.KeyboardEvent) => {
+      if (event.key !== "/" || event.metaKey || event.ctrlKey || event.altKey) return;
+      if (isEditable(event.target)) return;
+      const rail = railRef.current;
+      const finder = finderRef.current;
+      if (!rail || !finder || rail.offsetParent === null) return; // rail not on screen
+      if (finder.matches(":popover-open")) return;
+      event.preventDefault();
+      finder.showPopover();
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, []);
+
+  useEffect(() => {
+    if (!open || !activeBranch) return;
+    document.getElementById(`${finderId}-${activeBranch.name}`)?.scrollIntoView({ block: "nearest" });
+  }, [open, activeBranch, finderId]);
+
+  const choose = (branch: ActiveBranch) => {
+    onActivate(branch);
+    finderRef.current?.hidePopover();
+  };
+
+  const onFinderKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
+    if (flat.length === 0) return;
+    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+      event.preventDefault();
+      const step = event.key === "ArrowDown" ? 1 : -1;
+      setActive((activeIndex + step + flat.length) % flat.length);
+    } else if (event.key === "Home" || event.key === "End") {
+      event.preventDefault();
+      setActive(event.key === "Home" ? 0 : flat.length - 1);
+    } else if (event.key === "Enter" && activeBranch) {
+      event.preventDefault();
+      choose(activeBranch);
+    }
+  };
+
   if (branches.length === 0) return null;
 
   return (
-    <div className={styles.branchRail} aria-label="Active branches">
-      <p className={styles.branchRailLabel}>
-        Active
-        <span className={styles.branchRailCount}>
-          {branches.length < totalCount ? `${branches.length} of ${totalCount}` : totalCount}
-        </span>
+    <div ref={railRef} role="group" className={styles.branchRail} aria-label="Active branches">
+      <p className={styles.branchRailLabel} title="Open branches not yet merged into the default branch">
+        {branchCountLabel(branches.length)}
       </p>
-      <ul className={styles.branchRailList}>
-        {branches.map((branch) => {
-          const traced = tracedTip === branch.tipSha;
-          const role = branchRole(branch);
-          const color = branchColor(
-            branch.name,
-            branch.lane,
-            branch.kind === "default" ? branch.name : undefined,
-          );
-          return (
-            <li key={branch.name} className={styles.branchRailItem}>
-              <button
-                type="button"
-                className={styles.branchRailBadge}
-                data-kind={branch.kind}
-                data-branch-role={role}
-                data-traced={traced || undefined}
-                style={{
-                  color,
-                  borderColor: color,
-                }}
-                title={`${branch.name} — jump to tip and trace`}
-                aria-pressed={traced}
-                draggable
-                onDragStart={(event) => {
-                  setAgentContextDragData(event.dataTransfer, {
-                    kind: "branch",
-                    sha: branch.tipSha,
-                    label: branch.name,
-                  });
-                }}
-                onClick={(event) => {
-                  event.stopPropagation();
-                  onActivate(branch);
-                }}
-              >
-                {branch.name}
-              </button>
-            </li>
-          );
-        })}
+      {pinned.length > 0 && (
+        <ul className={styles.branchRailPinned}>{pinned.map((branch) => chip(branch))}</ul>
+      )}
+      {pinned.length > 0 && ranked.length > 0 && (
+        <span className={styles.branchRailDivider} aria-hidden="true" />
+      )}
+      <ul ref={stripRef} className={styles.branchRailList}>
+        {ranked.map((branch, index) => chip(branch, index >= visible))}
       </ul>
+      <button
+        ref={moreRef}
+        type="button"
+        className={styles.branchRailMore}
+        hidden={!fit?.more}
+        popoverTarget={`${finderId}-finder`}
+        aria-haspopup="dialog"
+        aria-expanded={open}
+        aria-keyshortcuts="/"
+        title="Find a branch (/)"
+        data-traced={hiddenTraced || undefined}
+        onClick={(event) => event.stopPropagation()}
+      >
+        +{hidden.length} more
+      </button>
+
+      <div
+        ref={finderRef}
+        id={`${finderId}-finder`}
+        popover="auto"
+        role="dialog"
+        aria-label="Find an active branch"
+        className={styles.branchFinder}
+      >
+        <input
+          ref={inputRef}
+          className={styles.branchFinderInput}
+          type="text"
+          role="combobox"
+          aria-expanded={open}
+          aria-controls={listId}
+          aria-autocomplete="list"
+          aria-activedescendant={open && activeBranch ? `${finderId}-${activeBranch.name}` : undefined}
+          placeholder={`Filter ${branchCountLabel(branches.length)}…`}
+          value={query}
+          spellCheck={false}
+          autoComplete="off"
+          onChange={(event) => {
+            setQuery(event.target.value);
+            setActive(0);
+          }}
+          onKeyDown={onFinderKeyDown}
+        />
+        <div id={listId} role="listbox" aria-label="Matching branches" className={styles.branchFinderList}>
+          {open && flat.length === 0 && <p className={styles.branchFinderEmpty}>No branches match</p>}
+          {groups.map((group) => (
+            <div key={group.key} role="group" aria-labelledby={`${finderId}-g-${group.key}`}>
+              <div id={`${finderId}-g-${group.key}`} className={styles.branchFinderGroup}>
+                {group.label}
+                <span className={styles.branchFinderGroupCount}>{group.items.length}</span>
+              </div>
+              {group.items.map((branch) => {
+                const selected = branch === activeBranch;
+                return (
+                  <div
+                    key={branch.name}
+                    id={`${finderId}-${branch.name}`}
+                    role="option"
+                    aria-selected={selected}
+                    className={styles.branchFinderItem}
+                    data-traced={branch.tipSha === tracedTip || undefined}
+                    onPointerMove={() => setActive(flat.indexOf(branch))}
+                    onMouseDown={(event) => event.preventDefault()} // keep focus in the input
+                    onClick={() => choose(branch)}
+                  >
+                    <span className={styles.branchFinderDot} style={{ background: colorOf(branch) }} />
+                    <span className={styles.branchFinderName}>{branch.name}</span>
+                    <span className={styles.branchFinderAge}>{formatTipAge(branch.tipDate, now)}</span>
+                  </div>
+                );
+              })}
+            </div>
+          ))}
+        </div>
+      </div>
     </div>
   );
 }

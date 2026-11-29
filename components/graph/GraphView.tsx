@@ -13,7 +13,6 @@ import { setAgentContextDragData } from "@/lib/agent/chat-context";
 import { track } from "@/lib/analytics";
 import { useCommitColumns } from "@/lib/commit-column-preferences";
 import {
-  ACTIVE_BRANCH_RAIL_CAP,
   attributeBranches,
   listActiveBranches,
   packShelves,
@@ -99,8 +98,8 @@ export interface GraphViewProps {
   /** API default branch when known — ranks the active-branch rail. */
   defaultBranch?: string;
   /**
-   * Show the ranked active-branch catalog when the open set fits (≤25).
-   * Defaults on; tip-row labels still handle the >25 case alone.
+   * Show the one-line ranked active-branch rail with its "+N more" finder.
+   * Defaults on.
    */
   showActiveBranchRail?: boolean;
   /**
@@ -157,10 +156,9 @@ export function GraphView({
     () => listActiveBranches(history, layout, defaultBranch),
     [history, layout, defaultBranch],
   );
-  const railBranches =
-    showActiveBranchRail
-      ? activeBranches.slice(0, ACTIVE_BRANCH_RAIL_CAP)
-      : [];
+  // Every active branch reaches the rail; it fits one line and the rest
+  // live in its "+N more" finder (COA-811).
+  const railBranches = showActiveBranchRail ? activeBranches : [];
 
   const labelsBySha = useMemo(() => {
     const map = new Map<string, RefLabel[]>();
@@ -519,7 +517,6 @@ export function GraphView({
       {railBranches.length > 0 ? (
         <ActiveBranchRail
           branches={railBranches}
-          totalCount={activeBranches.length}
           tracedTip={tracedTip}
           onActivate={(branch) => {
             onSelect?.(branch.tipSha);

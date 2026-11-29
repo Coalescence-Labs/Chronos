@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
 import { GraphView } from "@/components/graph/GraphView";
-import { ACTIVE_BRANCH_RAIL_CAP, DEFAULT_MAX_LANES, layoutGraph } from "@/lib/graph";
+import { DEFAULT_MAX_LANES, layoutGraph } from "@/lib/graph";
 import type { RepoHistory } from "@/lib/graph";
 import { commit, heavyMerge, linear, withHead } from "./fixtures/history";
 
@@ -122,7 +122,7 @@ describe("GraphView accessibility", () => {
       <GraphView history={open} layout={layoutGraph(open)} defaultBranch="main" />,
     );
     expect(html).toContain('aria-label="Active branches"');
-    expect(html).toContain(">Active<");
+    expect(html).toContain(">3 branches<");
     // Rail order: trunk → staging → open (not tip-row order alone).
     const rail = html.slice(
       html.indexOf('aria-label="Active branches"'),
@@ -132,12 +132,13 @@ describe("GraphView accessibility", () => {
     expect(rail.indexOf(">develop<")).toBeLessThan(rail.indexOf(">feat/a<"));
   });
 
-  test("active-branch rail stays visible when loaded tips exceed its cap", () => {
+  test("active-branch rail reaches every active branch: no cap (COA-811)", () => {
+    const many = 40;
     const open: RepoHistory = {
       commits: [commit("main", ["base"], 0), commit("tip", ["base"], 1), commit("base", [], 2)],
       refs: [
         { name: "main", type: "branch", sha: "main" },
-        ...Array.from({ length: ACTIVE_BRANCH_RAIL_CAP }, (_, i) => ({
+        ...Array.from({ length: many }, (_, i) => ({
           name: `feat/${i}`,
           type: "branch" as const,
           sha: "tip",
@@ -146,8 +147,12 @@ describe("GraphView accessibility", () => {
     };
     const html = render(open);
     expect(html).toContain('aria-label="Active branches"');
-    expect(html).toContain(`>${ACTIVE_BRANCH_RAIL_CAP} of ${ACTIVE_BRANCH_RAIL_CAP + 1}<`);
-    expect(count(html, " — jump to tip and trace")).toBe(ACTIVE_BRANCH_RAIL_CAP);
+    expect(html).toContain(`>${many + 1} branches<`);
+    // Server render is unmeasured: every chip is present in rank order; the
+    // client then conceals what doesn't fit and offers the rest in the finder.
+    expect(count(html, " — jump to tip and trace")).toBe(many + 1);
+    expect(html).toContain('popover="auto"');
+    expect(html).toContain('aria-keyshortcuts="/"');
   });
 
   test("active-branch rail can be suppressed", () => {

@@ -15,9 +15,6 @@ import type { CommitNode, RepoHistory } from "./types";
  * name. Pure — no DOM, no network.
  */
 
-/** Maximum number of ranked branches shown in the rail. */
-export const ACTIVE_BRANCH_RAIL_CAP = 25;
-
 export type ActiveBranchKind = "default" | "staging" | "open";
 
 export interface ActiveBranch {
@@ -28,6 +25,8 @@ export interface ActiveBranch {
   kind: ActiveBranchKind;
   /** branchPriority tier — exposed for tests / UI emphasis. */
   priority: number;
+  /** ISO date of the tip commit, for the finder's age column. */
+  tipDate?: string;
 }
 
 function isStagingName(name: string): boolean {
@@ -85,6 +84,7 @@ export function listActiveBranches(
       lane: placed.lane,
       kind: kindFor(ref.name, isDefault),
       priority: branchPriority(ref.name),
+      tipDate: bySha.get(ref.sha)?.date,
     });
   }
 

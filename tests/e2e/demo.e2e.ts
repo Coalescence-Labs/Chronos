@@ -127,6 +127,53 @@ test("desktop commit inspector docks in the graph card without moving lanes (COA
   await expect.poll(async () => (await row.boundingBox())!.width).toBeCloseTo(rowBefore.width, 0);
 });
 
+test("active branches fit one line; the finder filters, traces and closes cleanly (COA-811)", async ({ page, isMobile }) => {
+  if (!isMobile) await page.setViewportSize({ width: 1000, height: 640 });
+  await page.goto("/demo");
+  if (!isMobile) await page.getByRole("button", { name: "Open Chronos Agent" }).click();
+
+  const rail = page.getByRole("group", { name: "Active branches" });
+  await expect(rail).toContainText("5 branches");
+  // One line: no taller than a single chip row plus padding.
+  expect((await rail.boundingBox())!.height).toBeLessThan(56);
+  // At this width something must overflow, or the rest of the test is vacuous.
+  const more = rail.getByRole("button", { name: /^\+\d+ more$/ });
+  await expect(more).toBeVisible();
+
+  let apiCalls = 0;
+  page.on("request", (request) => {
+    if (new URL(request.url()).pathname.startsWith("/api/")) apiCalls++;
+  });
+
+  // "/" opens the finder from anywhere that isn't a text field.
+  await page.locator("h1").click();
+  await page.keyboard.press("/");
+  const finder = page.getByRole("dialog", { name: "Find an active branch" });
+  await expect(finder).toBeVisible();
+  const input = finder.getByRole("combobox");
+  await expect(input).toBeFocused();
+  await expect(finder.getByRole("option")).toHaveCount(5);
+
+  await input.fill("open-edges");
+  await expect(finder.getByRole("option")).toHaveCount(1);
+  await input.press("Enter");
+  await expect(finder).toBeHidden();
+  // Enter = click a chip: select the tip (commit view opens) and trace it.
+  await expect(page.getByRole("complementary", { name: /Commit/ })).toContainText("Complete edges on backfill");
+  const selectedRow = page.getByRole("option", { selected: true });
+  await expect(selectedRow).toContainText("Complete edges on backfill");
+
+  // Escape closes only the finder: Agent stays open, selection survives.
+  await more.click();
+  await expect(finder).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(finder).toBeHidden();
+  await expect(selectedRow).toContainText("Complete edges on backfill");
+  if (!isMobile) await expect(page.getByRole("button", { name: "Minimize Agent" })).toBeVisible();
+
+  expect(apiCalls).toBe(0);
+});
+
 test("commit rows honor saved metadata preferences after reload", async ({ page }) => {
   await page.goto("/demo");
   const row = page.getByRole("option").filter({ hasText: "Release v0.3.0" });

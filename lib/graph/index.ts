@@ -18,10 +18,15 @@ export {
 export type { BranchAttribution, BranchLine } from "./lines";
 export { stapleRole } from "./branch-roles";
 export type { StapleRole } from "./branch-roles";
+export { listActiveBranches } from "./active-branches";
 export {
-  ACTIVE_BRANCH_RAIL_CAP,
-  listActiveBranches,
-} from "./active-branches";
+  branchCountLabel,
+  branchPrefix,
+  fitRail,
+  formatTipAge,
+  groupBranches,
+} from "./branch-finder";
+export type { BranchGroup, RailFit } from "./branch-finder";
 export type { ActiveBranch, ActiveBranchKind } from "./active-branches";
 export { applyGlance, canApplyGlance, resolveDefaultBranch } from "./glance";
 export type { Capsule, GlanceFlags, GlanceResult } from "./glance";
