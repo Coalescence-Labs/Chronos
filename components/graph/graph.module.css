@@ -52,10 +52,27 @@
   touch-action: pan-x pan-y;
 }
 
-.viewport:focus-visible {
+.viewport:has(.listbox:focus-visible) {
   outline: var(--focus-ring);
   outline-offset: -2px;
   border-radius: var(--radius) var(--radius) 0 0;
+}
+
+.listbox {
+  position: absolute;
+  inset: 0;
+  outline: none;
+}
+
+.visuallyHidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 
 .canvas {
@@ -72,6 +89,10 @@
     opacity var(--duration-base) var(--ease-out),
     background var(--duration-fast) var(--ease-out),
     box-shadow var(--duration-fast) var(--ease-out);
+}
+
+.reflowing .refs {
+  transition: top var(--duration-base) var(--ease-out);
 }
 
 .reflowing .node {
@@ -152,16 +173,20 @@
   text-overflow: clip;
 }
 
-/* In the peek, badges leave their absolute lane anchor and flow at the top of
-   the stack, and the branch name expands in full (no 9rem clamp / ellipsis). */
-.row.expanded .refs {
-  position: static;
-  transform: none;
-  max-width: 100%;
+.refsReserve,
+.expandedRefs {
+  display: inline-flex;
   flex-wrap: wrap;
+  gap: var(--space-1);
 }
 
-.row.expanded .badge {
+/* The row reserves space for badges rendered beside the listbox. */
+.refsReserve {
+  opacity: 0;
+  max-width: 100%;
+}
+
+:is(.refsReserve, .expandedRefs) .badge {
   max-width: 100%;
   white-space: normal;
   overflow-wrap: anywhere;
@@ -218,11 +243,27 @@
    legible over edges passing in higher lanes. */
 .refs {
   position: absolute;
-  top: 50%;
   transform: translateY(-50%);
   display: inline-flex;
   gap: var(--space-1);
   max-width: 45%;
+  pointer-events: none;
+  transition: opacity var(--duration-base) var(--ease-out);
+}
+
+.refs.expandedRefs {
+  transform: none;
+  padding-top: var(--space-2);
+  right: var(--space-3);
+  max-width: none;
+}
+
+.refs[data-dimmed] {
+  opacity: 0.4;
+}
+
+.refs:focus-within {
+  opacity: 1;
 }
 
 .badge {
@@ -243,8 +284,15 @@
   transition: box-shadow var(--duration-fast) var(--ease-out);
 }
 
-/* Branch/merged badges are <button>s (click to trace) — reset button chrome. */
+/* Branch and merged badges are trace targets. Match their reserved space in a peek. */
+button.badge,
+.refsReserve .badge:not([data-ref-type="tag"]) {
+  min-width: 24px;
+  min-height: 24px;
+}
+
 button.badge {
+  pointer-events: auto;
   cursor: pointer;
   -webkit-appearance: none;
   appearance: none;
@@ -659,6 +707,8 @@ button.badge {
 
 .branchRailBadge {
   display: inline-block;
+  min-width: 24px;
+  min-height: 24px;
   max-width: 12rem;
   overflow: hidden;
   text-overflow: ellipsis;

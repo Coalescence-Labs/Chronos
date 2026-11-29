@@ -38,6 +38,7 @@ import styles from "./graph.module.css";
 export interface ActiveBranchRailProps {
   branches: readonly ActiveBranch[];
   tracedTip?: string | null;
+  tracedName?: string;
   /**
    * "toggle" (a rail chip): trace it, or clear it if it's already traced.
    * "reveal" (the finder): always go to it — select, trace and scroll.
@@ -80,7 +81,7 @@ function isEditable(target: EventTarget | null): boolean {
   );
 }
 
-export function ActiveBranchRail({ branches, tracedTip = null, onActivate }: ActiveBranchRailProps) {
+export function ActiveBranchRail({ branches, tracedTip = null, tracedName, onActivate }: ActiveBranchRailProps) {
   const pinned = useMemo(() => branches.filter(isPinned), [branches]);
   const ranked = useMemo(() => branches.filter((branch) => !isPinned(branch)), [branches]);
   // No screen fits more than RAIL_RENDER_LIMIT chips on one line, so huge
@@ -161,10 +162,10 @@ export function ActiveBranchRail({ branches, tracedTip = null, onActivate }: Act
 
   const visible = fit ? fit.visible : rendered.length;
   const hidden = ranked.slice(visible);
-  const hiddenTraced = hidden.some((branch) => branch.tipSha === tracedTip);
+  const hiddenTraced = hidden.some((branch) => branch.tipSha === tracedTip && branch.name === tracedName);
 
   const chip = (branch: ActiveBranch, concealed = false) => {
-    const traced = tracedTip === branch.tipSha;
+    const traced = tracedTip === branch.tipSha && tracedName === branch.name;
     const color = colorOf(branch);
     return (
       <li
@@ -504,7 +505,7 @@ export function ActiveBranchRail({ branches, tracedTip = null, onActivate }: Act
                     className={styles.branchFinderItem}
                     style={{ "--i": stagger.get(branch.name) ?? 0 } as CSSProperties}
                     data-appended={(stagger.get(branch.name) ?? 0) > FINDER_RESULT_LIMIT + groups.length || undefined}
-                    data-traced={branch.tipSha === tracedTip || undefined}
+                    data-traced={branch.tipSha === tracedTip && branch.name === tracedName || undefined}
                     onPointerMove={() => setActive(flat.indexOf(branch))}
                     onMouseDown={(event) => event.preventDefault()} // keep focus in the input
                     onClick={() => choose(branch)}

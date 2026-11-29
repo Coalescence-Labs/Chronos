@@ -29,6 +29,11 @@ export interface BranchLine {
   lane: number;
 }
 
+export interface BranchTraceTarget {
+  tipSha: string;
+  name?: string;
+}
+
 const MERGE_NAME_PATTERNS: RegExp[] = [
   /^Merge branch '([^']+)'/,
   /^Merge remote-tracking branch '(?:origin\/)?([^']+)'/,

@@ -112,7 +112,7 @@ describe("ui primitives", () => {
       </InspectionSurface>,
     );
     expect(closed).toContain('aria-hidden="true"');
-    expect(closed).toContain('tabindex="-1"');
+    expect(closed).toContain('inert=""');
   });
 
   test("InspectionSurface docks in-flow on laptops only when asked (COA-810)", async () => {

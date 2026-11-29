@@ -308,6 +308,7 @@ export function RepoScreen({ owner, repo }: RepoScreenProps) {
       owner={owner}
       repo={repo}
       defaultBranch={defaultBranch}
+      referencesTruncated={loaded?.referencesTruncated}
       repoPrivate={repoPrivate}
       onNearEnd={handleNearEnd}
       onRefresh={handleRefresh}

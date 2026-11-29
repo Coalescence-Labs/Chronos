@@ -17,16 +17,9 @@ async function scan(page: Page, label: string, setup?: () => Promise<void>) {
     await page.reload();
     if (setup) await setup();
     const { violations } = await new AxeBuilder({ page })
-      .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"])
-      // Two rules are deferred deliberately (documented, not silent):
-      // - color-contrast: the design uses tiered contrast (subtle text/UI at
-      //   3:1, body at 4.5:1) which is enforced by tests/theme.test.ts; axe's
-      //   blanket 4.5:1 conflicts with that policy.
-      // - nested-interactive: the graph rows are listbox options that contain
-      //   branch-trace <button>s — a known tradeoff between the keyboard
-      //   listbox model and per-branch controls. Tracked for a future revisit.
-      // Everything else (names, labels, roles, landmarks, headings, …) is enforced.
-      .disableRules(["color-contrast", "nested-interactive"])
+      .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
+      // Composited contrast needs a manual check in both themes.
+      .disableRules(["color-contrast"])
       .analyze();
     const serious = violations.filter(
       (v) => v.impact === "serious" || v.impact === "critical",
@@ -51,5 +44,22 @@ test("demo graph (incl. open commit view) has no serious accessibility violation
     if (isMobile) await message.tap();
     else await message.click();
     await expect(page.getByRole("complementary", { name: /Commit/ })).toBeVisible();
+  });
+});
+
+test("branch status has no serious accessibility violations", async ({ page }) => {
+  await page.goto("/demo");
+  await scan(page, "branch status", async () => {
+    await page.getByRole("button", { name: "Branches", exact: true }).click();
+    await expect(page.getByRole("complementary", { name: "Branches" })).toBeVisible();
+  });
+});
+
+test("search with results has no serious accessibility violations", async ({ page }) => {
+  await page.goto("/demo");
+  await scan(page, "search", async () => {
+    await page.getByRole("button", { name: "Search history" }).click();
+    await page.getByRole("combobox").fill("feature");
+    await expect(page.getByRole("listbox", { name: "Search results" })).toBeVisible();
   });
 });
