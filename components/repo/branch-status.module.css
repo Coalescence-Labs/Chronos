@@ -82,6 +82,13 @@
   font-size: var(--text-base);
 }
 
+@media (forced-colors: none) {
+  .comparisonInput:focus-visible {
+    border-color: var(--fg-muted);
+    outline: none;
+  }
+}
+
 .comparisonChoices {
   min-height: 0;
   margin-top: var(--space-1);
