@@ -57,7 +57,7 @@
 }
 
 /* Header controls, pushed to the trailing edge as a group.
-   Desktop order: Agent (when minimized) → Glance → Refresh. */
+   Desktop order: Agent (when minimized) → Glance → Branches → Search → Refresh. */
 .actions {
   margin-left: auto;
   align-self: center;

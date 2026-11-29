@@ -362,19 +362,6 @@ export function GraphExplorer({
           >
             Glance
           </button>
-          {onRefresh && (
-            <button
-              type="button"
-              className={styles.refreshButton}
-              onClick={onRefresh}
-              disabled={refreshing}
-              aria-busy={refreshing}
-              aria-label="Refresh — re-sync branch tips"
-              title="Refresh — re-sync branch tips"
-            >
-              <RefreshIcon spinning={refreshing} />
-            </button>
-          )}
           <button
             ref={branchesButtonRef}
             type="button"
@@ -399,6 +386,19 @@ export function GraphExplorer({
               jumpToGraph(target, true);
             }}
           />
+          {onRefresh && (
+            <button
+              type="button"
+              className={styles.refreshButton}
+              onClick={onRefresh}
+              disabled={refreshing}
+              aria-busy={refreshing}
+              aria-label="Refresh — re-sync branch tips"
+              title="Refresh — re-sync branch tips"
+            >
+              <RefreshIcon spinning={refreshing} />
+            </button>
+          )}
         </div>
       </header>
       <GraphView
