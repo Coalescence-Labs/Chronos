@@ -243,3 +243,20 @@ describe("rail styles", () => {
     expect(css).toMatch(/:global\(\[data-agent-open="true"\]\) \.agentDrag/);
   });
 });
+
+describe("Agent answer inline spacing", () => {
+  test("adjacent parts get a boundary space only where none exists", async () => {
+    const { needsInlineSpace } = await import("@/components/agent/gen-ui/primitives");
+    const text = (t: string) => ({ type: "text", text: t }) as const;
+    const date = { type: "date", iso: "2026-11-19T05:20:00Z" } as const;
+    const commit = { type: "commit", sha: "de4b70d" } as const;
+    // The screenshot bug: date part followed directly by "05:20".
+    expect(needsInlineSpace(date as never, text("05:20") as never)).toBe(true);
+    expect(needsInlineSpace(date as never, text(" 05:20") as never)).toBe(false);
+    expect(needsInlineSpace(commit as never, text(": #182") as never)).toBe(false);
+    expect(needsInlineSpace(commit as never, text(", then") as never)).toBe(false);
+    expect(needsInlineSpace(text("(") as never, commit as never)).toBe(false);
+    expect(needsInlineSpace(text("see") as never, commit as never)).toBe(true);
+    expect(needsInlineSpace(commit as never, date as never)).toBe(true);
+  });
+});

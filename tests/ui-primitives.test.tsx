@@ -134,8 +134,14 @@ describe("ui primitives", () => {
     const graphCss = await Bun.file("components/graph/graph.module.css").text();
     expect(graphCss).toMatch(/\.content\s*\{[^}]*container-type:\s*inline-size/);
     // The phone sheet block never mentions docked: phones always get the sheet.
-    const phone = css.slice(css.indexOf("@media (max-width: 879px)"), css.indexOf("@media (min-width: 880px)"));
+    const band = "@media (min-width: 701px) and (max-width: 879px)";
+    const phoneStart = css.indexOf("@media (max-width: 879px)");
+    const phone = css.slice(phoneStart, css.indexOf("\n}\n", phoneStart));
     expect(phone).not.toContain("docked");
+    // 701–879px: desktop layout, too narrow to dock — a sheet inside the
+    // graph card so it never spreads across the Agent pane.
+    const tablet = css.slice(css.indexOf(band), css.indexOf("@media (min-width: 880px)"));
+    expect(tablet).toMatch(/\.surface\.docked\s*\{[^}]*position:\s*absolute/);
   });
 
   test("AppShell provides a skip link, main landmark, and footer theme control", () => {

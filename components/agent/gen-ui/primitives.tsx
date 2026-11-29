@@ -192,6 +192,37 @@ function ReleaseNotePrimitive({ part }: { part: AgentReleaseNotePart }) {
   );
 }
 
+/**
+ * Whether two adjacent inline parts need a space between them. The model
+ * emits parts back to back and doesn't always supply the boundary space
+ * ("2026-11-19" + "05:20" rendered as "2026-11-1905:20"). A space goes in
+ * unless one side already has whitespace there, the next part opens with
+ * punctuation, or the previous text ends in an opener like "(" or "#".
+ */
+export function needsInlineSpace(prev: AgentGenUiInlinePart, next: AgentGenUiInlinePart): boolean {
+  if (prev.type === "text") {
+    if (prev.text === "" || /[\s([{/#@'"“‘-]$/.test(prev.text)) return false;
+  }
+  if (next.type === "text") {
+    if (next.text === "" || /^[\s,.;:!?)\]}…'"”’%-]/.test(next.text)) return false;
+  }
+  return true;
+}
+
+/** Render a run of inline parts with boundary spaces where needed. */
+export function renderInlineRun(
+  parts: readonly AgentGenUiInlinePart[],
+  render: (part: AgentGenUiInlinePart, index: number) => ReactNode,
+): ReactNode[] {
+  const out: ReactNode[] = [];
+  parts.forEach((part, index) => {
+    const prev = parts[index - 1];
+    if (prev && needsInlineSpace(prev, part)) out.push(" ");
+    out.push(render(part, index));
+  });
+  return out;
+}
+
 function renderInline(part: AgentGenUiInlinePart, actions: AgentGenUiActions, key: string): ReactNode {
   switch (part.type) {
     case "text":
@@ -230,7 +261,9 @@ function ListPrimitive({
     <ul className={styles.list}>
       {part.items.map((item, index) => (
         <li key={`li-${index}`} className={styles.listItem}>
-          {item.map((cell, cellIndex) => renderInline(cell, actions, `c-${index}-${cellIndex}`))}
+          {renderInlineRun(item, (cell, cellIndex) =>
+            renderInline(cell, actions, `c-${index}-${cellIndex}`),
+          )}
         </li>
       ))}
     </ul>

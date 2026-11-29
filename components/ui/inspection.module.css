@@ -78,6 +78,22 @@
   }
 }
 
+/* Desktop layout too narrow to dock (701–879px): a docked inspector becomes
+   a sheet inside its container (the graph card, which clips it) rather than
+   a viewport sheet that would spread across the Agent pane. */
+@media (min-width: 701px) and (max-width: 879px) {
+  .surface.docked {
+    position: absolute;
+    inset: auto 0 0 0;
+    z-index: 3;
+    max-height: 62%;
+    padding-bottom: 0;
+    border-left: none;
+    border-right: none;
+    border-bottom: none;
+  }
+}
+
 /* Laptop: side panel. */
 @media (min-width: 880px) {
   .surface {
