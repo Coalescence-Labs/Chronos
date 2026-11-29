@@ -305,6 +305,7 @@
    Disabled controls don't react. */
 .agentToggle:active:not(:disabled),
 .glanceToggle:active:not(:disabled),
+.branchesButton:active:not(:disabled),
 .refreshButton:active:not(:disabled) {
   transform: scale(var(--press-scale));
   box-shadow: var(--press-inset), inset 0 0 0 999px var(--press-shade);
@@ -322,9 +323,10 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .agentToggle:active,
-  .glanceToggle:active,
-  .refreshButton:active {
+  .agentToggle:active:not(:disabled),
+  .glanceToggle:active:not(:disabled),
+  .branchesButton:active:not(:disabled),
+  .refreshButton:active:not(:disabled) {
     transform: none;
   }
 }

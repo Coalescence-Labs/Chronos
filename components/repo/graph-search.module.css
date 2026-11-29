@@ -10,6 +10,10 @@
   background: var(--bg-elevated);
   color: var(--fg-muted);
   cursor: pointer;
+  transition:
+    transform var(--duration-release) var(--ease-release),
+    box-shadow var(--duration-fast) var(--ease-out),
+    color var(--duration-fast) var(--ease-out);
 }
 
 .trigger:hover,
@@ -95,6 +99,10 @@
   border-inline-start: 2px solid transparent;
   border-radius: var(--radius-sm);
   cursor: pointer;
+  transition:
+    transform var(--duration-release) var(--ease-release),
+    box-shadow var(--duration-fast) var(--ease-out),
+    background-color var(--duration-fast) var(--ease-out);
 }
 
 .result[aria-selected="true"] {
@@ -109,6 +117,31 @@
 .result[aria-disabled="true"] {
   color: var(--fg-muted);
   cursor: default;
+}
+
+.trigger:active,
+.close:active,
+.result:active:not([aria-disabled="true"]) {
+  transform: scale(var(--press-scale));
+  box-shadow: var(--press-inset), inset 0 0 0 999px var(--press-shade);
+  transition:
+    transform var(--duration-press) var(--ease-press),
+    box-shadow var(--duration-press) var(--ease-press),
+    background-color var(--duration-fast) var(--ease-out),
+    color var(--duration-fast) var(--ease-out);
+}
+
+.trigger:active,
+.close:active {
+  transform: scale(var(--press-scale-compact));
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .trigger:active,
+  .close:active,
+  .result:active:not([aria-disabled="true"]) {
+    transform: none;
+  }
 }
 
 .resultText {
