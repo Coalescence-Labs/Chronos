@@ -588,30 +588,56 @@ export function AgentPanel({
             if (ref) addContextRef(ref);
           }}
         >
-          {contextRefs.length > 0 && (
-            <ul className={styles.contextChips} aria-label="Graph context">
-              {contextRefs.map((ref) => {
-                const chipKey = `${ref.kind}:${ref.sha}:${ref.label}`;
-                return (
-                  <li key={chipKey}>
-                    <span className={styles.contextChip} data-kind={ref.kind}>
-                      <span className={styles.contextChipKind}>
-                        {ref.kind === "branch" ? "branch" : "commit"}
+          {/* Context sits above the input: the footer is pinned to the panel
+              bottom, so this row grows upward and the input never moves. */}
+          {(focusedBranch || selectedSha || contextRefs.length > 0) && (
+            <div className={styles.composerContext}>
+              {(focusedBranch || selectedSha) && (
+                <ul className={styles.snapshotFacts} aria-label="Current graph focus">
+                  {focusedBranch ? (
+                    <li className={styles.snapshotFact}>
+                      <span className={styles.snapshotLabel}>focused</span>
+                      <span className={styles.snapshotHandle} title={focusedBranch.name}>
+                        {focusedBranch.name}
                       </span>
-                      <span className={styles.contextChipLabel}>{ref.label}</span>
-                      <button
-                        type="button"
-                        className={styles.contextChipRemove}
-                        aria-label={`Remove ${ref.label} from context`}
-                        onClick={() => removeContextRef(chipKey)}
-                      >
-                        ×
-                      </button>
-                    </span>
-                  </li>
-                );
-              })}
-            </ul>
+                    </li>
+                  ) : null}
+                  {selectedSha ? (
+                    <li className={styles.snapshotFact}>
+                      <span className={styles.snapshotLabel}>inspect</span>
+                      <span className={styles.snapshotHandle} title={selectedSha}>
+                        {selectedSha.slice(0, 7)}
+                      </span>
+                    </li>
+                  ) : null}
+                </ul>
+              )}
+              {contextRefs.length > 0 && (
+                <ul className={styles.contextChips} aria-label="Graph context">
+                  {contextRefs.map((ref) => {
+                    const chipKey = `${ref.kind}:${ref.sha}:${ref.label}`;
+                    return (
+                      <li key={chipKey}>
+                        <span className={styles.contextChip} data-kind={ref.kind}>
+                          <span className={styles.contextChipKind}>
+                            {ref.kind === "branch" ? "branch" : "commit"}
+                          </span>
+                          <span className={styles.contextChipLabel}>{ref.label}</span>
+                          <button
+                            type="button"
+                            className={styles.contextChipRemove}
+                            aria-label={`Remove ${ref.label} from context`}
+                            onClick={() => removeContextRef(chipKey)}
+                          >
+                            ×
+                          </button>
+                        </span>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+            </div>
           )}
           <div className={styles.composerForm}>
             <label className={styles.visuallyHidden} htmlFor={inputId}>
@@ -649,28 +675,6 @@ export function AgentPanel({
           <p className={styles.snapshotRepo} title={`${owner}/${repo}`}>
             {owner}/{repo}
           </p>
-          <ul
-            className={styles.snapshotFacts}
-            data-empty={!focusedBranch && !selectedSha ? "true" : undefined}
-            aria-hidden={!focusedBranch && !selectedSha}
-          >
-            {focusedBranch ? (
-              <li className={styles.snapshotFact}>
-                <span className={styles.snapshotLabel}>focused</span>
-                <span className={styles.snapshotHandle} title={focusedBranch.name}>
-                  {focusedBranch.name}
-                </span>
-              </li>
-            ) : null}
-            {selectedSha ? (
-              <li className={styles.snapshotFact}>
-                <span className={styles.snapshotLabel}>inspect</span>
-                <span className={styles.snapshotHandle} title={selectedSha}>
-                  {selectedSha.slice(0, 7)}
-                </span>
-              </li>
-            ) : null}
-          </ul>
         </div>
       </footer>
     </Surface>

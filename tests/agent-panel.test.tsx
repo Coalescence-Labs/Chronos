@@ -73,9 +73,25 @@ describe("Agent panel UI", () => {
     expect(html).toContain(">Ask<");
     expect(html).not.toContain("Send question");
     expect(html).toContain("octocat/Hello-World");
-    expect(html).toContain('aria-label="Graph context"');
-    // Facts row is always mounted (empty) so focus/inspect does not grow the footer.
-    expect(html).toContain('data-empty="true"');
+    // No focus/inspect yet: no context row at all.
+    expect(html).not.toContain('aria-label="Current graph focus"');
+  });
+
+  test("context pills sit above the input so it never moves (COA-811)", () => {
+    const html = renderToStaticMarkup(
+      <AgentPanel
+        owner="octocat"
+        repo="Hello-World"
+        history={SAMPLE_HISTORY}
+        selectedSha="d4d562e0000000000000000000000000000000000"
+      />,
+    );
+    const facts = html.indexOf('aria-label="Current graph focus"');
+    expect(facts).toBeGreaterThan(-1);
+    expect(html).toContain(">inspect<");
+    expect(facts).toBeLessThan(html.indexOf("<textarea"));
+    // The repo footnote stays below the input.
+    expect(html.indexOf("<textarea")).toBeLessThan(html.lastIndexOf("octocat/Hello-World"));
     // No chat-precedent You/Agent meta chrome in the shell.
     expect(html).not.toContain("You ·");
     expect(html).not.toContain("Agent ·");

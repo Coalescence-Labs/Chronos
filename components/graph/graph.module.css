@@ -336,9 +336,11 @@ button.badge {
   backdrop-filter: blur(8px);
 }
 
-/* "27 branches" — same voice as the "1,160 commits" status beside the title. */
+/* "27 branches" — same voice as the "1,160 commits" status beside the title.
+   Rail chrome, so it stays out of select-all. */
 .branchRailLabel {
   flex: none;
+  user-select: none;
   margin: 0 var(--space-1) 0 0;
   font-size: var(--text-sm);
   font-variant-numeric: tabular-nums;

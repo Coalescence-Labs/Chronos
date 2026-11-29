@@ -243,6 +243,48 @@ test("clearing a traced branch chip never opens the commit view (COA-811)", asyn
   await expect(inspector).toHaveAttribute("aria-hidden", "false");
 });
 
+test("Agent input stays put when context pills appear (COA-811)", async ({ page, isMobile }) => {
+  test.skip(isMobile, "desktop Agent pane");
+  await page.setViewportSize({ width: 1200, height: 720 });
+  await page.goto("/demo");
+  await page.getByRole("button", { name: "Open Chronos Agent" }).click();
+  const input = page.locator("aside").getByPlaceholder(/Ask about this graph/);
+  await expect(input).toBeVisible();
+  // Wait for the pane to finish opening: two consecutive reads agree.
+  const settledY = async () => {
+    let last = Number.NaN;
+    let settled = Number.NaN;
+    await expect
+      .poll(async () => {
+        const y = (await input.boundingBox())!.y;
+        const done = Math.abs(y - last) < 0.5;
+        last = y;
+        if (done) settled = y;
+        return done;
+      })
+      .toBe(true);
+    return settled;
+  };
+  const before = await settledY();
+
+  await page.getByText("Release v0.3.0", { exact: true }).click();
+  const facts = page.locator("aside").getByRole("list", { name: "Current graph focus" });
+  await expect(facts).toContainText("inspect");
+  // Pills sit above the input, and the input hasn't moved.
+  const after = await settledY();
+  expect((await facts.boundingBox())!.y).toBeLessThan(after);
+  expect(after).toBeCloseTo(before, 0);
+
+  // Select-all takes content, not chrome.
+  await page.locator("h1").click();
+  await page.keyboard.press("ControlOrMeta+a");
+  const selected = await page.evaluate(() => getSelection()!.toString());
+  expect(selected).toContain("chronos");
+  for (const chrome of ["Skip to content", "5 branches", "Glance", "100%"]) {
+    expect(selected).not.toContain(chrome);
+  }
+});
+
 test("commit rows honor saved metadata preferences after reload", async ({ page }) => {
   await page.goto("/demo");
   const row = page.getByRole("option").filter({ hasText: "Release v0.3.0" });
