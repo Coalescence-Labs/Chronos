@@ -144,14 +144,15 @@ describe("ui primitives", () => {
     expect(tablet).toMatch(/\.surface\.docked\s*\{[^}]*position:\s*absolute/);
   });
 
-  test("AppShell provides a skip link, main landmark, and footer theme control", () => {
+  test("AppShell provides a skip link, main landmark, and header theme control", () => {
     const html = renderToStaticMarkup(<AppShell>graph</AppShell>);
     expect(html).toContain("Skip to content");
     expect(html).toContain('id="main"');
     expect(html).toContain("<main");
     expect(html).toContain("Chronos");
-    expect(html).toContain("<footer");
-    expect(html).toContain('aria-label="Appearance"');
-    expect(html).toContain('aria-label="Theme"');
+    // No footer: guests get the theme control in the header actions.
+    expect(html).not.toContain("<footer");
+    const header = html.slice(html.indexOf("<header"), html.indexOf("</header>"));
+    expect(header).toContain('aria-label="Theme"');
   });
 });

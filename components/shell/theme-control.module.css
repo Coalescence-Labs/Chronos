@@ -1,4 +1,4 @@
-/* Segmented theme control — footer (full touch targets) and profile (compact). */
+/* Segmented theme control — header for guests (full touch targets) and profile (compact). */
 .toggle {
   display: inline-flex;
   border: 1px solid var(--border);

@@ -19,14 +19,14 @@ const OPTIONS: Array<{ value: ThemePreference; label: string; icon: React.ReactN
 
 type ThemePreferenceControlProps = {
   /** Footer uses the collapsible mobile trigger; profile stays always expanded. */
-  variant?: "footer" | "profile";
+  variant?: "header" | "profile";
   /** Optional id of a visible "Theme" label (profile menu). */
   labelledBy?: string;
   className?: string;
 };
 
 export function ThemePreferenceControl({
-  variant = "footer",
+  variant = "header",
   labelledBy,
   className,
 }: ThemePreferenceControlProps) {

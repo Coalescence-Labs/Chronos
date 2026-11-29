@@ -963,7 +963,8 @@
   justify-content: center;
   align-items: center;
   z-index: 5;
-  padding: var(--space-2) var(--space-4) var(--space-1);
+  /* Last thing on the page (no shell footer): clears the home indicator. */
+  padding: var(--space-2) var(--space-4) max(var(--space-3), env(safe-area-inset-bottom));
   background: transparent;
   border-top: none;
   user-select: none;

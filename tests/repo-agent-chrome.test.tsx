@@ -38,8 +38,8 @@ describe("RepoAgentChrome mobile Graph | Agent tabs", () => {
     expect(css).toMatch(/\.tabSegment\s*\{[^}]*backdrop-filter:\s*blur\(/s);
     expect(css).toMatch(/\.tabButton\s*\{[^}]*min-height:\s*var\(--touch-target\)/s);
     expect(css).toMatch(/\.tabButton\s*\{[^}]*border:\s*none/s);
-    // Safe-area belongs to AppShell footer — tab bar must not double-pad it.
-    expect(css).not.toMatch(/\.tabBar\s*\{[^}]*safe-area-inset-bottom/s);
+    // No shell footer: the tab bar is last on the page and clears the home indicator.
+    expect(css).toMatch(/\.tabBar\s*\{[^}]*safe-area-inset-bottom/s);
   });
 
   test("tabs wire aria-controls to real tabpanels and support arrow keys", async () => {
@@ -124,7 +124,8 @@ describe("RepoAgentChrome mobile Graph | Agent tabs", () => {
     );
     expect(html).toContain("data-flush-bottom");
     const shell = await Bun.file("components/shell/shell.module.css").text();
-    expect(shell).toMatch(/@media \(min-width: 701px\)\s*\{\s*\.main:has\(\[data-flush-bottom\]\)\s*\{\s*padding-bottom:\s*0/);
+    // Every width: no shell footer, and the phone tab bar clears the home indicator.
+    expect(shell).toMatch(/^\.main:has\(\[data-flush-bottom\]\)\s*\{\s*padding-bottom:\s*0/m);
     const css = await Bun.file("components/agent/agent.module.css").text();
     expect(css).toMatch(/\.desktopPanel\s*\{[^}]*border:\s*none/);
     expect(css).toMatch(/\.footer\s*\{[^}]*safe-area-inset-bottom/);
