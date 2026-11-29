@@ -1,6 +1,14 @@
 import { createHash } from "node:crypto";
 import type { GitHubUserCredentials } from "./user-auth";
 
+/**
+ * A user token is refreshed only inside this window before it expires.
+ * GitHub revokes the previous access token on refresh, so anything that
+ * trusts a cached token without checking Vault must stop doing so before
+ * this window opens (see resolve-session's fast path).
+ */
+export const GITHUB_REFRESH_LEEWAY_MS = 60_000;
+
 type Entry = { expires: number; promise: Promise<GitHubUserCredentials> };
 const refreshes = new Map<string, Entry>();
 

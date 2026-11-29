@@ -287,4 +287,36 @@ describe("durable GitHub credentials (WorkOS Vault)", () => {
       if (previousPool === undefined) delete process.env.GITHUB_TOKEN; else process.env.GITHUB_TOKEN = previousPool;
     }
   });
+
+  test("the fast path ends before any refresh can revoke the cached token", async () => {
+    // GitHub revokes the previous access token on refresh, and refreshes only
+    // happen inside GITHUB_REFRESH_LEEWAY_MS. The fast path must stop earlier.
+    const { FAST_PATH_MIN_REMAINING_MS } = await import("@/lib/github-app/resolve-session");
+    const { GITHUB_REFRESH_LEEWAY_MS } = await import("@/lib/github-app/coordination");
+    expect(FAST_PATH_MIN_REMAINING_MS).toBeGreaterThan(GITHUB_REFRESH_LEEWAY_MS);
+
+    // Device B refreshed (Vault holds the successor); device A's cookie, now
+    // inside the window, re-reads Vault and adopts the successor.
+    cookie = { ...binding, userAccessToken: "ghu_shared", userRefreshToken: "ghr_shared", userTokenExpiresAt: Date.now() + 3_600_000 };
+    const { resolveGitHubAppSessionForUser } = await import("@/lib/github-app/resolve-session");
+    await resolveGitHubAppSessionForUser(USER); // confirmed in sync
+    const { storeGitHubCredentials } = await import("@/lib/github-app/credential-store");
+    await storeGitHubCredentials(USER, {
+      userAccessToken: "ghu_successor", userRefreshToken: "ghr_successor",
+      userTokenExpiresAt: Date.now() + 28_800_000, authorizationVersion: "initial",
+    });
+    cookie = { ...cookie, userTokenExpiresAt: Date.now() + GITHUB_REFRESH_LEEWAY_MS };
+    expect((await resolveGitHubAppSessionForUser(USER))?.userAccessToken).toBe("ghu_successor");
+  });
+
+  test("a page load's parallel requests share one Vault read on a cold instance", async () => {
+    cookie = { ...binding, userAccessToken: "ghu_cookie", userRefreshToken: "ghr_cookie", userTokenExpiresAt: Date.now() + 3_600_000 };
+    const { storeGitHubCredentials } = await import("@/lib/github-app/credential-store");
+    await storeGitHubCredentials(USER, { ...cookie, authorizationVersion: "initial" });
+    vaultReads = 0;
+    const { resolveGitHubAppSessionForUser } = await import("@/lib/github-app/resolve-session");
+    const sessions = await Promise.all(Array.from({ length: 29 }, () => resolveGitHubAppSessionForUser(USER)));
+    expect(sessions.every((session) => session?.userAccessToken === "ghu_cookie")).toBe(true);
+    expect(vaultReads).toBe(1);
+  });
 });

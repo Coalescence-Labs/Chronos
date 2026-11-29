@@ -9,6 +9,7 @@ import {
   readStoredGitHubCredentialsResult,
   storeGitHubCredentials,
   type GitHubUserCredentialFields,
+  type StoredGitHubCredentialsRead,
 } from "./credential-store";
 
 export async function peekGitHubInstallBinding(
@@ -50,9 +51,35 @@ export function resetGitHubVaultSyncCache(): void {
   vaultSynced.clear();
 }
 
-/** Valid for a while yet: no refresh (which may need Vault's newer copy) is near. */
+/**
+ * The fast path stops trusting a cached token this long before expiry. It
+ * must exceed GITHUB_REFRESH_LEEWAY_MS: GitHub revokes the old access token
+ * on refresh, and a refresh can only happen inside that leeway — so by the
+ * time any device refreshes, every other device has left the fast path and
+ * re-reads Vault (picking up the rotated token).
+ */
+export const FAST_PATH_MIN_REMAINING_MS = 5 * 60_000;
+
+/** Valid for a while yet: no refresh (which revokes this token) can be near. */
 function cookieUsable(credentials: GitHubUserCredentialFields): boolean {
-  return !credentials.userTokenExpiresAt || credentials.userTokenExpiresAt > Date.now() + 5 * 60_000;
+  return !credentials.userTokenExpiresAt || credentials.userTokenExpiresAt > Date.now() + FAST_PATH_MIN_REMAINING_MS;
+}
+
+/**
+ * One in-flight Vault read per user: a page load fires its credentialed
+ * requests in parallel, so a cold instance would otherwise read Vault once
+ * per request before the first confirmation lands.
+ */
+const vaultReadsInFlight = new Map<string, Promise<StoredGitHubCredentialsRead>>();
+
+function readVaultShared(workosUserId: string): Promise<StoredGitHubCredentialsRead> {
+  const inFlight = vaultReadsInFlight.get(workosUserId);
+  if (inFlight) return inFlight;
+  const read = readStoredGitHubCredentialsResult(workosUserId).finally(() => {
+    vaultReadsInFlight.delete(workosUserId);
+  });
+  vaultReadsInFlight.set(workosUserId, read);
+  return read;
 }
 
 /**
@@ -91,7 +118,7 @@ export async function resolveGitHubAppSessionForUser(
     return session(cookieCredentials);
   }
 
-  const vault = await readStoredGitHubCredentialsResult(workosUserId);
+  const vault = await readVaultShared(workosUserId);
   const stored = vault.status === "found" ? vault.credentials : undefined;
   const storedCredentials: GitHubUserCredentialFields | undefined = stored && current(stored) ? stored : undefined;
   if (fromCookie && !current(fromCookie) && !storedCredentials) {

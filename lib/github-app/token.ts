@@ -7,7 +7,7 @@ import { saveGitHubAppSession } from "./session";
 import { refreshGitHubUserToken } from "./user-auth";
 import { fetchRepoMeta, type GitHubRequestAuth } from "@/lib/ingest/github/fetch";
 import type { RepoId } from "@/lib/ingest/github/parse";
-import { coordinateGitHubRefresh, waitForSharedCredential } from "./coordination";
+import { coordinateGitHubRefresh, waitForSharedCredential, GITHUB_REFRESH_LEEWAY_MS } from "./coordination";
 import { IngestError } from "@/lib/ingest/errors";
 import type { GitHubAppSessionData } from "./types";
 import { readStoredGitHubCredentials, storeGitHubCredentials } from "./credential-store";
@@ -75,7 +75,7 @@ export async function resolveGitHubRequestAuth(
 
 export async function activeGitHubUserToken(session: GitHubAppSessionData, signal?: AbortSignal): Promise<string> {
   if (!session.userAccessToken) throw new IngestError("reconnect-required", "Reconnect GitHub to verify your repository access.");
-  if (!session.userTokenExpiresAt || session.userTokenExpiresAt >= Date.now() + 60_000) return session.userAccessToken;
+  if (!session.userTokenExpiresAt || session.userTokenExpiresAt >= Date.now() + GITHUB_REFRESH_LEEWAY_MS) return session.userAccessToken;
   if (!session.userRefreshToken) throw new IngestError("reconnect-required", "GitHub authorization expired. Reconnect GitHub in your account.");
   let refreshed: Awaited<ReturnType<typeof refreshGitHubUserToken>>;
   try {
@@ -104,7 +104,7 @@ async function rotatedElsewhere(session: GitHubAppSessionData) {
   if (!stored || stored.userRefreshToken === session.userRefreshToken) return undefined;
   if ((stored.authorizationVersion ?? INITIAL_GITHUB_AUTHORIZATION_VERSION) !==
     (session.authorizationVersion ?? INITIAL_GITHUB_AUTHORIZATION_VERSION)) return undefined;
-  if (stored.userTokenExpiresAt && stored.userTokenExpiresAt < Date.now() + 60_000) return undefined;
+  if (stored.userTokenExpiresAt && stored.userTokenExpiresAt < Date.now() + GITHUB_REFRESH_LEEWAY_MS) return undefined;
   return stored;
 }
 
