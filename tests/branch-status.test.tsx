@@ -252,3 +252,22 @@ describe("delta labels", () => {
     expect(describeDeltas(null, null)).toEqual([{ text: "Counts need more history", unknown: true }]);
   });
 });
+
+test("the panel explains bounded counts only when a row has one", () => {
+  const note = "Counts cover loaded history.";
+  const exactHtml = renderToStaticMarkup(<BranchStatusList history={divergent} onJump={() => {}} />);
+  expect(exactHtml).toContain("2 ahead");
+  expect(exactHtml).not.toContain(note);
+  const partial: RepoHistory = {
+    commits: [commit("m2", ["m1", "x"], 0), commit("feat", ["m1"], 1), commit("m1", ["missing"], 2)],
+    refs: [
+      { name: "main", type: "branch", sha: "m2" },
+      { name: "feature/forked", type: "branch", sha: "feat" },
+      { name: "release/old", type: "branch", sha: "m1" },
+    ],
+  };
+  const html = renderToStaticMarkup(<BranchStatusList history={partial} onJump={() => {}} />);
+  expect(html).toContain(note);
+  expect(html).toContain("ahead unknown");
+  expect(html).toContain("1+ behind");
+});

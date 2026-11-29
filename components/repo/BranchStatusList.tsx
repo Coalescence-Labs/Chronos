@@ -1,7 +1,7 @@
 "use client";
 
 import { useId, useMemo, useState } from "react";
-import { describeDeltas, indexBranchComparison, type LineageStatus } from "@/lib/graph/branch-status";
+import { describeDeltas, indexBranchComparison, isPartialDelta, type LineageStatus } from "@/lib/graph/branch-status";
 import { FINDER_RESULT_LIMIT } from "@/lib/graph/branch-finder";
 import type { RepoHistory } from "@/lib/graph";
 import { formatRelative } from "@/lib/relative-time";
@@ -69,6 +69,7 @@ export function BranchStatusList({ history, defaultBranch, coverageIncomplete, o
   const currentPage = Math.min(page, Math.max(0, Math.ceil(count / FINDER_RESULT_LIMIT) - 1));
   const offset = currentPage * FINDER_RESULT_LIMIT;
   const rows = useMemo(() => comparison?.rows(offset, FINDER_RESULT_LIMIT, now) ?? [], [comparison, offset, now]);
+  const partial = rows.some(({ ahead, behind }) => isPartialDelta(ahead) || isPartialDelta(behind));
 
   if (!selected) return <p className={styles.context}>No branch refs loaded.</p>;
 
@@ -86,6 +87,7 @@ export function BranchStatusList({ history, defaultBranch, coverageIncomplete, o
         />
       </div>
       {coverageIncomplete && <p className={styles.context}>Showing loaded branches.</p>}
+      {partial && <p className={styles.context}>Counts cover loaded history. “+” marks a minimum.</p>}
       {count > FINDER_RESULT_LIMIT && (
         <div className={styles.pagination} aria-label="Pages of related branches" role="group">
           <button type="button" aria-disabled={currentPage === 0} onClick={() => setPage(Math.max(0, currentPage - 1))}>Previous</button>

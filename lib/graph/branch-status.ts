@@ -40,6 +40,11 @@ export interface DeltaPart {
   unknown?: boolean;
 }
 
+/** The count is a minimum or unknown because loaded history has gaps. */
+export function isPartialDelta(delta: BranchDelta) {
+  return delta === null || delta.kind === "lower-bound";
+}
+
 /**
  * One reading of a branch against its comparison: only the sides that
  * differ, in a single format. An exact zero is omitted. A lower bound reads
