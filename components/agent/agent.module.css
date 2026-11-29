@@ -323,22 +323,13 @@
   border-color: color-mix(in srgb, var(--accent) 14%, transparent);
 }
 
+/* Assistant turns share the thread's left edge with user turns: no
+   decorative mark, so "Reading graph", streaming text and answers align. */
 .assistantShell {
   display: flex;
-  gap: var(--space-3);
-  align-items: flex-start;
   max-width: 100%;
 }
 
-.assistantMark {
-  flex: none;
-  width: 8px;
-  height: 8px;
-  margin-top: 0.45rem;
-  border-radius: var(--radius-full);
-  background: linear-gradient(135deg, var(--accent), var(--accent-2));
-  box-shadow: 0 0 10px color-mix(in srgb, var(--accent) 50%, transparent);
-}
 
 .assistantBody {
   flex: 1;

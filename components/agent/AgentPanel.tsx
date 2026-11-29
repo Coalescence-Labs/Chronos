@@ -513,7 +513,6 @@ export function AgentPanel({
                 )}
                 {turn.role === "assistant" && (
                   <div className={styles.assistantShell}>
-                    <span className={styles.assistantMark} aria-hidden="true" />
                     <div className={styles.assistantBody}>
                       {turn.status === "thinking" && (
                         <div className={styles.thinking}>
