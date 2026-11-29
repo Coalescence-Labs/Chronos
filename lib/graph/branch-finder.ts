@@ -47,10 +47,12 @@ export function branchPrefix(name: string): string | null {
   return slash > 0 ? name.slice(0, slash + 1) : null;
 }
 
-export interface BranchGroup {
+type FinderBranch = Pick<ActiveBranch, "name" | "kind">;
+
+export interface BranchGroup<T extends FinderBranch = ActiveBranch> {
   key: string;
   label: string;
-  items: ActiveBranch[];
+  items: T[];
 }
 
 /** Most chips one line can show on any screen; the rest are "+N more". */
@@ -67,16 +69,16 @@ export function searchDelay(branchCount: number): number {
   return branchCount > FINDER_DEBOUNCE_THRESHOLD ? FINDER_DEBOUNCE_MS : 0;
 }
 
-const isPinned = (branch: ActiveBranch) => branch.kind === "default" || branch.kind === "staging";
+const isPinned = (branch: FinderBranch) => branch.kind === "default" || branch.kind === "staging";
 
 /** Precomputed per branch list, so a keystroke never re-lowercases names. */
-export interface BranchIndex {
-  branches: readonly ActiveBranch[];
+export interface BranchIndex<T extends FinderBranch = ActiveBranch> {
+  branches: readonly T[];
   lower: readonly string[];
   prefixCounts: ReadonlyMap<string, number>;
 }
 
-export function indexBranches(branches: readonly ActiveBranch[]): BranchIndex {
+export function indexBranches<T extends FinderBranch>(branches: readonly T[]): BranchIndex<T> {
   const prefixCounts = new Map<string, number>();
   for (const branch of branches) {
     if (isPinned(branch)) continue;
@@ -91,11 +93,11 @@ export function indexBranches(branches: readonly ActiveBranch[]): BranchIndex {
  * shared by two or more branches (ordered by their most recent member), then
  * everything else, all in rank order.
  */
-export function groupBranches(branches: readonly ActiveBranch[] | BranchIndex): BranchGroup[] {
+export function groupBranches<T extends FinderBranch>(branches: readonly T[] | BranchIndex<T>): BranchGroup<T>[] {
   const index = "lower" in branches ? branches : indexBranches(branches);
-  const pinned: ActiveBranch[] = [];
-  const other: ActiveBranch[] = [];
-  const byPrefix = new Map<string, ActiveBranch[]>();
+  const pinned: T[] = [];
+  const other: T[] = [];
+  const byPrefix = new Map<string, T[]>();
   for (const branch of index.branches) {
     if (isPinned(branch)) {
       pinned.push(branch);
@@ -110,7 +112,7 @@ export function groupBranches(branches: readonly ActiveBranch[] | BranchIndex): 
       other.push(branch);
     }
   }
-  const groups: BranchGroup[] = [];
+  const groups: BranchGroup<T>[] = [];
   if (pinned.length) groups.push({ key: "pinned", label: "Pinned", items: pinned });
   // Map preserves insertion order = rank order of each prefix's first member.
   for (const [prefix, items] of byPrefix) groups.push({ key: prefix, label: prefix, items });
@@ -136,8 +138,8 @@ export function matchQuality(name: string, terms: readonly string[]): number {
   return 3;
 }
 
-export interface FinderResult {
-  groups: BranchGroup[];
+export interface FinderResult<T extends FinderBranch = ActiveBranch> {
+  groups: BranchGroup<T>[];
   /** Branches matching the query (all of them when the query is empty). */
   matched: number;
   /** Rows actually rendered, at most `limit`. */
@@ -149,14 +151,14 @@ export interface FinderResult {
  * "Matches" list ranked by match quality, ties kept in rank (recency) order.
  * Either way at most `limit` rows are returned so huge repos stay fast.
  */
-export function searchBranches(
-  index: BranchIndex,
+export function searchBranches<T extends FinderBranch>(
+  index: BranchIndex<T>,
   query: string,
   limit = FINDER_RESULT_LIMIT,
-): FinderResult {
+): FinderResult<T> {
   const terms = query.toLowerCase().split(/\s+/).filter(Boolean);
   if (terms.length === 0) {
-    const groups: BranchGroup[] = [];
+    const groups: BranchGroup<T>[] = [];
     let left = limit;
     for (const group of groupBranches(index)) {
       if (left <= 0) break;
@@ -176,7 +178,7 @@ export function searchBranches(
   const items = hits
     .slice(0, limit)
     .map((hit) => index.branches[hit.rank])
-    .filter((branch): branch is ActiveBranch => branch !== undefined);
+    .filter((branch): branch is T => branch !== undefined);
   return {
     groups: items.length ? [{ key: "matches", label: "Matches", items }] : [],
     matched: hits.length,

@@ -2,12 +2,12 @@ import { describe, expect, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
 import { BranchStatusList } from "@/components/repo/BranchStatusList";
 import { applyGlance, type RepoHistory } from "@/lib/graph";
-import { branchStatus } from "@/lib/graph/branch-status";
-import { commit } from "./fixtures/history";
+import { branchStatus, indexBranchComparison } from "@/lib/graph/branch-status";
+import { commit, linear } from "./fixtures/history";
 
 const NOW = Date.parse("2026-06-01T12:00:00Z");
-const exact = (count: number) => ({ count, kind: "exact" });
-const lowerBound = (count: number) => ({ count, kind: "lower-bound" });
+const exact = (count: number) => ({ count, kind: "exact" as const });
+const lowerBound = (count: number) => ({ count, kind: "lower-bound" as const });
 
 const divergent: RepoHistory = {
   commits: [
@@ -166,17 +166,59 @@ describe("branch status", () => {
   });
 });
 
-test("branch panel distinguishes loaded inventory from unloaded tips", () => {
+test("branch panel shows only proven descendants of its comparison tip", () => {
   const history: RepoHistory = {
-    ...divergent,
-    refs: [...divergent.refs, { name: "unloaded", type: "branch", sha: "future" }],
+    commits: [commit("feature", ["default"], 0), commit("default", ["older"], 1), commit("older", [], 2)],
+    refs: [
+      ...divergent.refs,
+      { name: "unloaded", type: "branch", sha: "future" },
+      { name: "alias", type: "branch", sha: "default" },
+      { name: "old", type: "branch", sha: "older" },
+    ],
   };
   const html = renderToStaticMarkup(
     <BranchStatusList history={history} coverageIncomplete onJump={() => {}} />,
   );
   expect(html).toContain('aria-label="Trace feature/work"');
-  expect(html).toContain("2 ahead");
+  expect(html).toMatch(/1(?:<!-- -->)? ahead/);
   expect(html).toContain("Showing loaded branches.");
-  expect(html).toContain("Tip not loaded");
+  expect(html).toContain('aria-label="Compare with main"');
   expect(html).not.toContain('aria-label="Trace unloaded"');
+  expect(html).not.toContain('aria-label="Trace alias"');
+  expect(html).not.toContain('aria-label="Trace old"');
+});
+
+test("descendant comparisons follow merge parents and keep incomplete counts honest", () => {
+  const history: RepoHistory = {
+    commits: [commit("child", ["merge"], 0), commit("merge", ["side", "base"], 1), commit("side", ["outside"], 2), commit("base", ["gap"], 3)],
+    refs: [
+      { name: "main", type: "branch", sha: "base" },
+      { name: "feature/after-merge", type: "branch", sha: "child" },
+      { name: "feature/merged-base", type: "branch", sha: "merge" },
+      { name: "feature/side", type: "branch", sha: "side" },
+    ],
+  };
+  const comparison = indexBranchComparison(history).compare("base");
+  expect(comparison.count).toBe(2);
+  expect(comparison.rows(0, 100, NOW)).toMatchObject([
+    { name: "feature/after-merge", ahead: lowerBound(2) },
+    { name: "feature/merged-base", ahead: lowerBound(1) },
+  ]);
+});
+
+test("descendant pages stay bounded for 1,500 branches and recent comparisons are reused", () => {
+  const named = Array.from({ length: 1500 }, (_, i) => ({ type: "branch" as const, name: `feature/${i}`, sha: `c${i}` }));
+  const history: RepoHistory = {
+    commits: linear(20_000).commits,
+    refs: [{ type: "branch", name: "main", sha: "c19999" }, ...named],
+  };
+  const index = indexBranchComparison(history);
+  const initial = index.compare("c19999");
+  expect(initial.count).toBe(1500);
+  expect(initial.rows(0, 100, NOW)[99]?.ahead).toEqual(exact(19_900));
+  expect(initial.rows(1400, 100, NOW)).toHaveLength(100);
+  expect(initial.rows(1400, 100, NOW)[0]?.ahead).toEqual(exact(18_599));
+  expect(index.compare("c19999")).toBe(initial);
+  for (const ref of named.slice(0, 3)) index.compare(ref.sha);
+  expect(index.compare("c19999")).not.toBe(initial);
 });

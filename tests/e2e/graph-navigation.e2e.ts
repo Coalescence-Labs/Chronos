@@ -62,6 +62,19 @@ test("branch status traces a branch from the panel or phone sheet", async ({ pag
   const panel = page.getByRole("complementary", { name: "Branches" });
   const close = panel.getByRole("button", { name: "Close branches" });
   await expect(close).toBeFocused();
+  const compare = panel.getByRole("button", { name: "Compare with main", exact: true });
+  await expect(panel).toContainText("No known descendants.");
+  await compare.click();
+  const picker = page.getByRole("dialog", { name: "Comparison branch" });
+  await expect(picker.getByRole("combobox")).toBeFocused();
+  await picker.getByRole("combobox").press("Escape");
+  await expect(picker).toBeHidden();
+  await expect(compare).toBeFocused();
+  await compare.click();
+  await picker.getByRole("combobox").fill("open edges");
+  await picker.getByRole("option", { name: "feature/open-edges", exact: true }).click();
+  await expect(panel.getByRole("button", { name: "Compare with feature/open-edges" })).toBeFocused();
+  await expect(panel.getByRole("button", { name: "Trace feature/open-edges", exact: true })).toHaveCount(0);
   const branch = panel.getByRole("button", { name: "Trace feature/perf-budget", exact: true });
   await expect(branch).toBeVisible();
   if (isMobile) await branch.tap();
@@ -87,12 +100,14 @@ test("named jumps keep the identity and tip of a ref on another branch line", as
     history: {
       commits: [
         { sha: "latest", parents: ["parked"], message: "New main commit", author: "Ada", date: "2026-05-02T12:00:00Z" },
-        { sha: "parked", parents: [], message: "Original release", author: "Ada", date: "2026-05-01T12:00:00Z" },
+        { sha: "parked", parents: ["root"], message: "Original release", author: "Ada", date: "2026-05-01T12:00:00Z" },
+        { sha: "root", parents: [], message: "First commit", author: "Ada", date: "2026-04-01T12:00:00Z" },
       ],
       refs: [
         { sha: "latest", name: "main", type: "branch" },
         { sha: "parked", name: "feature/parked", type: "branch" },
         { sha: "parked", name: "release/alias", type: "branch" },
+        { sha: "root", name: "release/root", type: "branch" },
         { sha: "parked", name: "v1.0.0", type: "tag" },
       ],
     },
@@ -114,6 +129,8 @@ test("named jumps keep the identity and tip of a ref on another branch line", as
 
   await page.getByRole("button", { name: "Branches", exact: true }).click();
   const panel = page.getByRole("complementary", { name: "Branches" });
+  await panel.getByRole("button", { name: "Compare with main", exact: true }).click();
+  await page.getByRole("dialog", { name: "Comparison branch" }).getByRole("option", { name: "release/root", exact: true }).click();
   await panel.getByRole("button", { name: "Trace release/alias", exact: true }).click();
   await expect(trace).toHaveText("Tracing release/alias");
   await expect(latest).toHaveAttribute("data-dimmed", "true");

@@ -55,6 +55,15 @@ test("branch status has no serious accessibility violations", async ({ page }) =
   });
 });
 
+test("the comparison picker has no serious accessibility violations", async ({ page }) => {
+  await page.goto("/demo");
+  await scan(page, "comparison picker", async () => {
+    await page.getByRole("button", { name: "Branches", exact: true }).click();
+    await page.getByRole("button", { name: "Compare with main", exact: true }).click();
+    await expect(page.getByRole("listbox", { name: "Branches to compare with" }).getByRole("option").first()).toBeVisible();
+  });
+});
+
 test("search with results has no serious accessibility violations", async ({ page }) => {
   await page.goto("/demo");
   await scan(page, "search", async () => {

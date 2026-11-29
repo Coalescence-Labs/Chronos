@@ -1,11 +1,152 @@
 .context {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   gap: var(--space-1) var(--space-2);
   margin: 0 0 var(--space-3);
   color: var(--fg-muted);
   font-size: var(--text-sm);
   overflow-wrap: anywhere;
+}
+
+.comparisonTrigger,
+.pagination button {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-height: 32px;
+  max-width: 100%;
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--fg);
+  font: inherit;
+  cursor: pointer;
+}
+
+.comparisonTrigger {
+  margin-inline-start: calc(-1 * var(--space-1));
+  border: 0;
+  font-weight: 700;
+  transition: transform var(--duration-release) var(--ease-release);
+}
+
+.comparisonTrigger span {
+  overflow-wrap: anywhere;
+}
+
+.comparisonTrigger svg {
+  flex: none;
+  color: var(--fg-muted);
+}
+
+.comparisonTrigger:hover span,
+.comparisonTrigger[aria-expanded="true"] span {
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+.pagination button:hover:not([aria-disabled="true"]) {
+  border-color: var(--border);
+  background: var(--bg-raised);
+}
+
+.comparisonPicker {
+  position: fixed;
+  inset: auto;
+  flex-direction: column;
+  margin: 0;
+  padding: var(--space-2);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  background: var(--bg-elevated);
+  box-shadow: var(--shadow-2);
+  color: var(--fg);
+  overflow: hidden;
+}
+
+.comparisonPicker:popover-open {
+  display: flex;
+}
+
+.comparisonInput {
+  flex: none;
+  width: 100%;
+  min-height: 36px;
+  padding: var(--space-1) var(--space-2);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--bg-raised);
+  color: var(--fg);
+  font: inherit;
+  font-size: var(--text-base);
+}
+
+.comparisonChoices {
+  min-height: 0;
+  margin-top: var(--space-1);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.comparisonGroup {
+  padding: var(--space-2) var(--space-2) var(--space-1);
+  color: var(--fg-muted);
+  font-size: var(--text-xs);
+}
+
+.comparisonOption {
+  display: flex;
+  align-items: center;
+  min-height: 32px;
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--radius-sm);
+  font-size: var(--text-sm);
+  overflow-wrap: anywhere;
+  cursor: pointer;
+  transition: transform var(--duration-release) var(--ease-release), box-shadow var(--duration-fast) var(--ease-out);
+}
+
+.comparisonOption[aria-selected="true"] {
+  font-weight: 700;
+}
+
+.comparisonOption:hover,
+.comparisonOption[data-active] {
+  background: var(--accent-soft);
+}
+
+.comparisonTrigger:active {
+  transform: scale(var(--press-scale));
+  transition: transform var(--duration-press) var(--ease-press);
+}
+
+.comparisonOption:active,
+.pagination button:active:not([aria-disabled="true"]) {
+  transform: scale(var(--press-scale));
+  box-shadow: var(--press-inset), inset 0 0 0 999px var(--press-shade);
+  transition: transform var(--duration-press) var(--ease-press), box-shadow var(--duration-press) var(--ease-press);
+}
+
+.pagination {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-1);
+  margin-bottom: var(--space-2);
+  color: var(--fg-muted);
+  font-size: var(--text-xs);
+}
+
+.pagination button[aria-disabled="true"] {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.pagination button {
+  border: 1px solid transparent;
+  transition: transform var(--duration-release) var(--ease-release), box-shadow var(--duration-fast) var(--ease-out);
 }
 
 .list {
@@ -85,7 +226,10 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .row:has(.trace:active) {
+  .row:has(.trace:active),
+  .comparisonTrigger:active,
+  .comparisonOption:active,
+  .pagination button:active:not([aria-disabled="true"]) {
     transform: none;
   }
 }
@@ -117,11 +261,4 @@
 
 .stats {
   font-variant-numeric: tabular-nums;
-}
-
-.badge {
-  padding: 0 var(--space-1);
-  border: 1px solid var(--border-strong);
-  border-radius: var(--radius-sm);
-  color: var(--fg);
 }
