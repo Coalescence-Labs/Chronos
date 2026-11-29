@@ -61,9 +61,11 @@
   display: flex;
   flex-direction: column;
   background: var(--bg);
-  /* Above the Agent pane so the open-state shadow falls across its edge. */
+  /* Positioned (no z-index) so it paints over the non-positioned Agent pane
+     and its open-state shadow falls across the seam. A z-index here would
+     create a stacking context and trap the phone commit sheet under the
+     Graph/Agent tab bar. */
   position: relative;
-  z-index: 1;
   transition: box-shadow var(--duration-slow) var(--ease-out);
 }
 

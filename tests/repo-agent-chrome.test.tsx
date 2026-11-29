@@ -100,7 +100,9 @@ describe("RepoAgentChrome mobile Graph | Agent tabs", () => {
     expect(css).not.toMatch(/\.graphSurface\s*\{[^}]*transform:/);
     // The open Agent keeps a shadow edge against the graph.
     expect(css).toMatch(/\.chrome\[data-agent-open="true"\] \.graphSurface\s*\{[^}]*box-shadow:\s*var\(--shadow-2\)/);
-    expect(css).toMatch(/\.graphSurface\s*\{[^}]*z-index:\s*1/);
+    expect(css).toMatch(/\.graphSurface\s*\{[^}]*position:\s*relative/);
+    // No stacking context: the phone commit sheet must stay above the tab bar.
+    expect(css).not.toMatch(/\.graphSurface\s*\{[^}]*z-index\s*:/);
   });
 
   test("repo stage runs flush to the viewport bottom", async () => {
