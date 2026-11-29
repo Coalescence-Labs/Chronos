@@ -90,10 +90,10 @@
   }
 }
 
-/* Phone Agent tab runs edge to edge like the desktop pane; its own
-   --space-5 padding keeps content on the page gutter. */
+/* Phone repo screens (Graph and Agent tabs) run edge to edge like the
+   desktop Agent pane; their content carries the --space-5 page gutter. */
 @media (max-width: 700px) {
-  .main:has([data-mobile-tab="agent"]) {
+  .main:has([data-mobile-tab]) {
     padding-left: 0;
     padding-right: 0;
   }

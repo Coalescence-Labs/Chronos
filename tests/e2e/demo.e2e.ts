@@ -302,6 +302,27 @@ test("phone Agent tab is a flush pane on the page gutter, like desktop", async (
   expect(input.x).toBeCloseTo(brand.x, 0);
 });
 
+test("phone graph runs edge to edge with content on the page gutter", async ({ page, isMobile }) => {
+  test.skip(!isMobile, "phone layout");
+  await page.goto("/demo");
+  const rail = page.getByRole("group", { name: "Active branches" });
+  await expect(rail).toBeVisible();
+  // Actually painted at the screen edge (a clipping ancestor would hide it,
+  // which bounding boxes alone don't reveal).
+  const railBox = (await rail.boundingBox())!;
+  const edgeHit = await page.evaluate(
+    ({ y }) => Boolean(document.elementFromPoint(1, y)?.closest('[aria-label="Active branches"]')),
+    { y: railBox.y + railBox.height / 2 },
+  );
+  expect(edgeHit).toBe(true);
+  // Title, rail chips and first lane share the brand's gutter.
+  const brand = (await page.getByRole("link", { name: "Chronos", exact: true }).boundingBox())!;
+  expect((await page.locator("h1").boundingBox())!.x).toBeCloseTo(brand.x, 0);
+  expect((await rail.getByRole("button", { name: "main", exact: true }).boundingBox())!.x).toBeCloseTo(brand.x, 0);
+  // The count yields on phones; "+N more" still carries it.
+  await expect(rail.getByText(/^\d+ branches$/)).toBeHidden();
+});
+
 test("commit rows honor saved metadata preferences after reload", async ({ page }) => {
   await page.goto("/demo");
   const row = page.getByRole("option").filter({ hasText: "Release v0.3.0" });

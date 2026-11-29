@@ -319,3 +319,35 @@
     transform: none;
   }
 }
+
+/* Phones: the graph breaks out of its card to full width, like the Agent
+   tab — no side borders or radius, page background, a rule along the top.
+   Lanes, rail and zoom move onto the page gutter (--space-5). The commit
+   count and Glance/Refresh centre on their shared row. */
+@media (max-width: 700px) {
+  .screen {
+    --graph-control-inset: var(--space-5);
+  }
+
+  .header {
+    align-items: center;
+  }
+
+  /* The shell drops its side gutter on phone repo screens; everything but
+     the full-width graph carries it here. */
+  .screen > :not([data-graph-card]) {
+    padding-inline: var(--space-5);
+  }
+
+  .screen > [data-graph-card] {
+    --graph-rail-inline: var(--space-5);
+    --graph-rail-bg: transparent;
+    /* First lane's node edge lands on the gutter; message text ends on it. */
+    --graph-lane-inset: calc(var(--space-5) - var(--space-1));
+    --graph-text-inset: var(--space-3);
+    border-inline: none;
+    border-bottom: none;
+    border-radius: 0;
+    background: transparent;
+  }
+}

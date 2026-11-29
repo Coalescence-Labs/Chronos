@@ -638,6 +638,13 @@ export function AgentPanel({
               )}
             </div>
           )}
+          {/* Repo name sits directly above the input; context pills stack
+              above it. Both are above the input, so the input never moves. */}
+          <div className={styles.snapshotBar}>
+            <p className={styles.snapshotRepo} title={`${owner}/${repo}`}>
+              {owner}/{repo}
+            </p>
+          </div>
           <div className={styles.composerForm}>
             <label className={styles.visuallyHidden} htmlFor={inputId}>
               Ask Chronos Agent
@@ -670,11 +677,6 @@ export function AgentPanel({
             </Button>
           </div>
         </form>
-        <div className={styles.snapshotBar} aria-label="Graph context">
-          <p className={styles.snapshotRepo} title={`${owner}/${repo}`}>
-            {owner}/{repo}
-          </p>
-        </div>
       </footer>
     </Surface>
   );

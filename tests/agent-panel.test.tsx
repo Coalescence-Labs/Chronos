@@ -90,8 +90,10 @@ describe("Agent panel UI", () => {
     expect(facts).toBeGreaterThan(-1);
     expect(html).toContain(">inspect<");
     expect(facts).toBeLessThan(html.indexOf("<textarea"));
-    // The repo footnote stays below the input.
-    expect(html.indexOf("<textarea")).toBeLessThan(html.lastIndexOf("octocat/Hello-World"));
+    // Order: context pills, then the repo name, then the input.
+    const repoName = html.indexOf(">octocat/Hello-World<");
+    expect(facts).toBeLessThan(repoName);
+    expect(repoName).toBeLessThan(html.indexOf("<textarea"));
     // No chat-precedent You/Agent meta chrome in the shell.
     expect(html).not.toContain("You ·");
     expect(html).not.toContain("Agent ·");

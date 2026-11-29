@@ -513,7 +513,7 @@ export function GraphView({
   const shelves = packShelves(pinned);
 
   return (
-    <div className={styles.root}>
+    <div className={styles.root} data-graph-card="">
       {railBranches.length > 0 ? (
         <ActiveBranchRail
           branches={railBranches}

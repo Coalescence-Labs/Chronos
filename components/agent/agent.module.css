@@ -704,12 +704,14 @@
   padding: var(--space-5) var(--space-5) max(var(--space-3), env(safe-area-inset-bottom));
 }
 
+/* Repo name, directly above the input: a label aligned with the input's
+   text (its --space-4 inline padding). */
 .snapshotBar {
   display: flex;
   flex-direction: column;
   gap: 0;
-  margin: var(--space-3) 0 0;
-  padding-inline: var(--space-3);
+  margin: 0;
+  padding-inline: var(--space-4);
   min-width: 0;
 }
 
@@ -730,10 +732,6 @@
 /* Empty thread: soften chrome without changing footer box height (padding stays). */
 .thread:has(.emptyState) + .footer {
   border-top-color: color-mix(in srgb, var(--fg-subtle) 22%, transparent);
-}
-
-.thread:has(.emptyState) + .footer .snapshotBar {
-  margin-top: var(--space-2);
 }
 
 .thread:has(.emptyState) + .footer .snapshotRepo {

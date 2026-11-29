@@ -41,6 +41,9 @@
 }
 
 .viewport {
+  /* Lane/text insets: 0 in the card; a flush (phone) card moves them onto
+     the page gutter. */
+  padding-inline: var(--graph-lane-inset, 0) var(--graph-text-inset, 0);
   flex: 1;
   position: relative;
   overflow: auto;
@@ -330,9 +333,11 @@ button.badge {
   align-items: center;
   gap: var(--space-2);
   min-width: 0;
-  padding: var(--space-2) var(--space-3);
+  /* Inline padding is overridable so a flush (phone) card can sit the rail
+     on the page gutter. */
+  padding: var(--space-2) var(--graph-rail-inline, var(--space-3));
   border-bottom: 1px solid var(--border);
-  background: color-mix(in srgb, var(--bg-elevated) 92%, transparent);
+  background: var(--graph-rail-bg, color-mix(in srgb, var(--bg-elevated) 92%, transparent));
   backdrop-filter: blur(8px);
 }
 
@@ -376,6 +381,14 @@ button.badge {
 
 /* Tight cards (narrow phones): the count yields first; "+N more" and the
    finder's placeholder still carry it. */
+/* Phones: the count costs too much of the one line; "+N more" and the
+   finder still carry it. */
+@media (max-width: 700px) {
+  .branchRailLabel {
+    display: none;
+  }
+}
+
 @container graph-card (max-width: 300px) {
   .branchRailLabel {
     display: none;
