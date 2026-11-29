@@ -46,6 +46,7 @@ async function mockBff(page: Page) {
 }
 
 const graphOf = (page: Page) => page.getByRole("listbox", { name: /commit graph/i });
+const graphViewport = (page: Page) => page.locator("[data-graph-viewport]");
 
 test.beforeEach(async ({ page }) => {
   await mockBff(page);
@@ -61,7 +62,7 @@ test("pasting a public repo URL renders the branch graph", async ({ page }) => {
   await expect(page.getByRole("option")).toHaveCount(5);
   await expect(graphOf(page).locator("svg circle")).toHaveCount(5);
   await expect(page.getByText("5 commits")).toBeVisible();
-  await expect(page.getByText("main", { exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Trace main", exact: true })).toBeVisible();
 });
 
 test("invalid input fails inline without navigating", async ({ page }) => {
@@ -106,6 +107,41 @@ test("keyboard: arrows drive selection, Escape clears", async ({ page, isMobile 
 
   await page.keyboard.press("Escape");
   await expect(page.getByRole("complementary")).toBeHidden();
+});
+
+test("keyboard: Tab reaches trace controls and Space traces the active commit", async ({ page, isMobile }) => {
+  test.skip(isMobile, "keyboard navigation is the laptop posture");
+  await page.goto("/demo");
+  const graph = graphOf(page);
+  await graph.focus();
+  await page.keyboard.press("Tab");
+  await expect(page.getByRole("button", { name: "Trace develop", exact: true })).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("button", { name: "Clear trace of develop", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await page.keyboard.press("Escape");
+
+  await graph.focus();
+  await page.keyboard.press("Home");
+  await page.keyboard.press("Space");
+  await expect(page.getByRole("button", { name: "Clear trace of develop", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await expect(graph).toBeFocused();
+});
+
+test("keyboard: scrolling selection out of the render window preserves a valid active descendant", async ({ page, isMobile }) => {
+  test.skip(isMobile, "keyboard navigation is the laptop posture");
+  await page.goto("/demo");
+  const graph = graphOf(page);
+  await graph.focus();
+  await page.keyboard.press("End");
+  const selected = graph.getByRole("option", { selected: true });
+  await expect(selected).toBeVisible();
+  await graphViewport(page).evaluate((el) => el.scrollTo({ top: 0 }));
+  await expect(selected).toHaveCount(0);
+  await expect(graph).not.toHaveAttribute("aria-activedescendant");
+
+  await page.keyboard.press("Home");
+  await expect(selected).toBeVisible();
+  await expect(graph).toHaveAttribute("aria-activedescendant", (await selected.getAttribute("id"))!);
 });
 
 test("zoom controls scale the graph and meet the touch-target size", async ({ page }) => {
@@ -165,7 +201,7 @@ test("older pages load lazily as the graph scrolls toward the end", async ({ pag
   await expect(page.getByRole("listbox", { name: /60 commits/ })).toBeVisible();
   expect(commitsRequests).toEqual(["2", "3"]); // eager pages only
 
-  await graphOf(page).evaluate((el) => el.scrollTo({ top: el.scrollHeight }));
+  await graphViewport(page).evaluate((el) => el.scrollTo({ top: el.scrollHeight }));
   await expect(page.getByRole("listbox", { name: /80 commits/ })).toBeVisible();
   expect(commitsRequests).toEqual(["2", "3", "4"]);
 });
@@ -237,22 +273,21 @@ test("a failed loadMore re-arms and succeeds on the next scroll (COA-92)", async
   });
 
   await page.goto("/repo/acme/widgets");
-  const graph = graphOf(page);
   await expect(page.getByRole("listbox", { name: /60 commits/ })).toBeVisible(); // pages 1–3 eager
 
   // Reach the bottom → page 4 loadMore fails → stays at 60 (re-armed, no crash).
-  await graph.evaluate((el) => el.scrollTo({ top: el.scrollHeight }));
+  await graphViewport(page).evaluate((el) => el.scrollTo({ top: el.scrollHeight }));
   await expect.poll(() => pageRequests.filter((p) => p === 4).length).toBe(1);
   await expect(page.getByRole("listbox", { name: /60 commits/ })).toBeVisible();
 
   // Scroll away and back to re-trigger → page 4 retried → succeeds → 80.
   await expect(page.getByText(/older commits paused/)).toBeVisible();
   await page.waitForTimeout(1100); // Respect the upstream Retry-After before retrying.
-  await graph.evaluate(async (el) => {
+  await graphViewport(page).evaluate(async (el) => {
     el.scrollTo({ top: 0 });
     await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
   });
-  await graph.evaluate((el) => el.scrollTo({ top: el.scrollHeight }));
+  await graphViewport(page).evaluate((el) => el.scrollTo({ top: el.scrollHeight }));
   await expect(page.getByRole("listbox", { name: /80 commits/ })).toBeVisible();
   expect(pageRequests.filter((p) => p === 4).length).toBe(2); // failed once, then succeeded
 });

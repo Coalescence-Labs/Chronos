@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { GraphView } from "@/components/graph/GraphView";
 import { CopyButton } from "@/components/ui/CopyButton";
@@ -14,6 +14,7 @@ import {
   toggleAgentTipHighlight,
 } from "@/lib/agent/gen-ui";
 import type { Capsule, GlanceResult, RepoHistory } from "@/lib/graph";
+import type { GraphSearchTarget } from "@/lib/graph/search";
 import type { GlanceWorkerClient } from "./glance-worker-client";
 import { AgentMark } from "@/components/agent/AgentMark";
 import { RepoAgentChrome } from "@/components/agent/RepoAgentChrome";
@@ -21,6 +22,8 @@ import {
   AGENT_PRIVATE_CONTROL_LABEL,
   AGENT_PRIVATE_UI_HINT,
 } from "@/lib/agent/public-repo-copy";
+import { BranchStatusPanel } from "./BranchStatusPanel";
+import { GraphSearch } from "./GraphSearch";
 import styles from "./repo.module.css";
 
 /**
@@ -53,6 +56,8 @@ export interface GraphExplorerProps {
   repo: string;
   /** GitHub/API default branch when known (COA-211); Glance falls back to heuristic. */
   defaultBranch?: string;
+  /** The source has refs beyond the ones in history. */
+  referencesTruncated?: boolean;
   /** When true, Agent skips starters/chat (public-only beta). */
   repoPrivate?: boolean;
   status?: ReactNode;
@@ -68,6 +73,7 @@ export function GraphExplorer({
   owner,
   repo,
   defaultBranch,
+  referencesTruncated,
   repoPrivate = false,
   status,
   onNearEnd,
@@ -76,6 +82,15 @@ export function GraphExplorer({
 }: GraphExplorerProps) {
   const [selectedSha, setSelectedSha] = useState<string | null>(null);
   const [tracedTip, setTracedTip] = useState<string | null>(null);
+  const [jumpTarget, setJumpTarget] = useState<{ sha: string; sequence: number; focus: boolean }>();
+  const jumpSequence = useRef(0);
+  const [branchesOpen, setBranchesOpen] = useState(false);
+  const branchesId = useId();
+  const branchesButtonRef = useRef<HTMLButtonElement>(null);
+  const graphRef = useRef<HTMLDivElement>(null);
+  const attachGraph = useCallback((element: HTMLDivElement | null) => {
+    graphRef.current = element;
+  }, []);
   const [lensShas, setLensShas] = useState<string[]>([]);
   const [desktopAgentOpen, setDesktopAgentOpen] = useState(false);
   const [glance, setGlance] = useState(false);
@@ -164,8 +179,11 @@ export function GraphExplorer({
   const [seenRepoKey, setSeenRepoKey] = useState(repoKey);
   if (seenRepoKey !== repoKey) {
     setSeenRepoKey(repoKey);
+    setSelectedSha(null);
     setTracedTip(null);
     setLensShas([]);
+    setJumpTarget(undefined);
+    setBranchesOpen(false);
   }
 
   const focusedBranch = useMemo((): AgentBranchFocus | null => {
@@ -194,9 +212,16 @@ export function GraphExplorer({
   }, [view, maxLanes]);
 
   const selected = useMemo(
-    () => (selectedSha ? view.commits.find((c) => c.sha === selectedSha) : undefined),
-    [view, selectedSha],
+    () => selectedSha && view.commits.some((commit) => commit.sha === selectedSha)
+      ? history.commits.find((commit) => commit.sha === selectedSha)
+      : undefined,
+    [history, view, selectedSha],
   );
+
+  const selectFromGraph = useCallback((sha: string | null) => {
+    setSelectedSha(sha);
+    if (sha) setBranchesOpen(false);
+  }, []);
   const selectedRefs = useMemo(
     () =>
       selectedSha
@@ -204,6 +229,16 @@ export function GraphExplorer({
         : [],
     [view, selectedSha],
   );
+
+  const jumpToGraph = ({ sha, kind }: GraphSearchTarget, focus: boolean) => {
+    if (glance && (busy || !layout.placements.some((placed) => placed.sha === sha))) {
+      setGlance(false);
+    }
+    setSelectedSha(kind === "branch" ? null : sha);
+    setTracedTip(kind === "commit" ? null : sha);
+    setLensShas([]);
+    setJumpTarget({ sha, sequence: ++jumpSequence.current, focus });
+  };
 
   return (
     <RepoAgentChrome
@@ -318,23 +353,66 @@ export function GraphExplorer({
               <RefreshIcon spinning={refreshing} />
             </button>
           )}
+          <button
+            ref={branchesButtonRef}
+            type="button"
+            className={styles.branchesButton}
+            aria-expanded={branchesOpen}
+            aria-controls={branchesId}
+            onClick={() => {
+              setSelectedSha(null);
+              setBranchesOpen((open) => !open);
+            }}
+          >
+            Branches
+          </button>
+          <GraphSearch
+            key={repoKey}
+            history={history}
+            className={styles.refreshButton}
+            onJump={(target) => {
+              setBranchesOpen(false);
+              jumpToGraph(target, true);
+            }}
+          />
         </div>
       </header>
       <GraphView
+        graphRef={attachGraph}
         history={view}
         layout={layout}
         capsules={capsules}
         reflowing={reflowing}
         selectedSha={selectedSha}
-        onSelect={setSelectedSha}
+        onSelect={selectFromGraph}
         tracedTip={tracedTip}
         onTracedTipChange={setTracedTip}
         lensShas={lensShas}
         onNearEnd={onNearEnd}
+        jumpTarget={jumpTarget}
+      />
+      <BranchStatusPanel
+        id={branchesId}
+        history={history}
+        defaultBranch={defaultBranch}
+        coverageIncomplete={referencesTruncated}
+        open={branchesOpen}
+        onClose={() => {
+          setBranchesOpen(false);
+          branchesButtonRef.current?.focus();
+        }}
+        onJump={(sha) => {
+          const sheet = window.matchMedia("(max-width: 879px)").matches;
+          if (sheet) setBranchesOpen(false);
+          jumpToGraph({ sha, kind: "branch" }, sheet);
+        }}
       />
       <InspectionSurface
-        open={selected !== undefined}
-        onClose={() => setSelectedSha(null)}
+        open={selected !== undefined && !branchesOpen}
+        onClose={() => {
+          setSelectedSha(null);
+          graphRef.current?.focus({ preventScroll: true });
+        }}
         title={selected ? `Commit ${selected.sha.slice(0, 7)}` : "Commit"}
       >
         {selected && (

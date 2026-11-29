@@ -1,6 +1,6 @@
 "use client";
 
-import type { ReactNode } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 import { Surface } from "./Surface";
 import styles from "./inspection.module.css";
 
@@ -15,28 +15,45 @@ export interface InspectionSurfaceProps {
   onClose: () => void;
   title: string;
   children: ReactNode;
+  id?: string;
+  closeLabel?: string;
+  focusOnOpen?: boolean;
 }
 
-export function InspectionSurface({ open, onClose, title, children }: InspectionSurfaceProps) {
+export function InspectionSurface({
+  open, onClose, title, children, id, closeLabel = "Close inspector", focusOnOpen = false,
+}: InspectionSurfaceProps) {
+  const closeRef = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (open && focusOnOpen) closeRef.current?.focus();
+  }, [open, focusOnOpen]);
+
   return (
     <Surface
+      id={id}
       level={3}
       padded={false}
       role="complementary"
       aria-label={title}
       aria-hidden={!open}
+      inert={!open}
       data-open={open}
       className={styles.surface}
+      onKeyDown={(event) => {
+        if (event.key !== "Escape") return;
+        event.stopPropagation();
+        onClose();
+      }}
     >
       <div className={styles.handle} aria-hidden="true" />
       <header className={styles.header}>
         <h2 className={styles.title}>{title}</h2>
         <button
+          ref={closeRef}
           type="button"
           className={styles.close}
           onClick={onClose}
-          aria-label="Close inspector"
-          tabIndex={open ? 0 : -1}
+          aria-label={closeLabel}
         >
           ✕
         </button>

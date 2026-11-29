@@ -37,6 +37,7 @@ export function ThemePreferenceControl({
   );
   const [expanded, setExpanded] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
   const compact = variant === "profile";
 
   useThemeDocumentSync(preference);
@@ -92,9 +93,16 @@ export function ThemePreferenceControl({
       className={rootClass}
       data-expanded={!compact && expanded ? true : undefined}
       ref={rootRef}
+      onKeyDown={(event) => {
+        if (event.key !== "Escape" || !expanded || compact) return;
+        event.stopPropagation();
+        setExpanded(false);
+        requestAnimationFrame(() => triggerRef.current?.focus());
+      }}
     >
       {!compact ? (
         <button
+          ref={triggerRef}
           type="button"
           className={themeStyles.trigger}
           aria-expanded={expanded}

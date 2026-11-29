@@ -60,6 +60,14 @@ describe("GraphView accessibility", () => {
     expect(html).toContain('id="gv-f" role="option" aria-selected="true"');
   });
 
+  test("announces merge commits and exposes branch controls outside the listbox", () => {
+    const html = render(history);
+    const listbox = html.slice(html.indexOf('role="listbox"'), html.indexOf('>main</button>'));
+    expect(listbox).toContain("Merge commit");
+    expect(listbox).toContain("</div></div><span");
+    expect(listbox.lastIndexOf("</div></div><span")).toBeLessThan(listbox.indexOf("<button"));
+  });
+
   test("the SVG is decorative; rows carry the accessible text", () => {
     const html = render(history);
     expect(html).toMatch(/<svg[^>]*aria-hidden="true"/);
@@ -148,6 +156,12 @@ describe("GraphView accessibility", () => {
 });
 
 describe("GraphView virtualization", () => {
+  test("never refers to a selected option outside the rendered window", () => {
+    const html = render(linear(100), "c99");
+    expect(html).not.toContain('id="gv-c99"');
+    expect(html).not.toContain("aria-activedescendant");
+  });
+
   test("only the rows near the viewport reach the DOM", () => {
     const history = heavyMerge(10_000, 6); // 20k commits
     const layout = layoutGraph(history);

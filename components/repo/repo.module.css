@@ -38,6 +38,8 @@
   margin-left: auto;
   align-self: center;
   display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
   align-items: center;
   gap: var(--space-2);
 }
@@ -156,7 +158,8 @@
  * CRITICAL: base pressed must NEVER be solid --accent / --on-accent — that is
  * the white-on-navy light bug whenever a B/light override fails to win.
  */
-.glanceToggle {
+.glanceToggle,
+.branchesButton {
   align-self: center;
   min-height: var(--touch-target);
   padding: 0 var(--space-4);
@@ -174,6 +177,12 @@
     border-color var(--duration-base) ease-in-out,
     color var(--duration-base) ease-in-out,
     box-shadow var(--duration-base) ease-in-out;
+}
+
+.branchesButton:hover,
+.branchesButton[aria-expanded="true"] {
+  border-color: var(--accent);
+  color: var(--fg);
 }
 
 /* Default pressed = subtle darken (token-safe). `background` shorthand wins hard. */

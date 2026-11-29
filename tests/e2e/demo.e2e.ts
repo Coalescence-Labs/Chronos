@@ -13,8 +13,8 @@ test("the demo repo renders and inspects without any network", async ({ page, is
   const graph = page.getByRole("listbox", { name: /commit graph/i });
   await expect(graph).toBeVisible();
   expect(await page.getByRole("option").count()).toBeGreaterThan(20);
-  await expect(page.getByText("main", { exact: true })).toBeVisible();
-  await expect(page.getByText("develop", { exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Trace main", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Trace develop", exact: true })).toBeVisible();
 
   // The message/hash side of a row opens the commit view (the graph side traces).
   const message = page.getByText("Release v0.3.0", { exact: true });
@@ -31,14 +31,15 @@ test("scrolling past a tip pins its badge; clicking it jumps back", async ({ pag
   await expect(graph).toBeVisible();
   await expect(page.locator('[data-pinned="develop"]')).toHaveCount(0); // tip in view
 
-  await graph.evaluate((el) => el.scrollTo({ top: 800 }));
+  const viewport = page.locator("[data-graph-viewport]");
+  await viewport.evaluate((el) => el.scrollTo({ top: 800 }));
   const pinnedDevelop = page.locator('[data-pinned="develop"]');
   await expect(pinnedDevelop).toBeVisible();
   await expect(page.locator('[data-pinned="main"]')).toBeVisible();
 
   await pinnedDevelop.click();
   await expect(pinnedDevelop).toHaveCount(0); // back at the tip → unpinned
-  await expect(graph).toHaveJSProperty("scrollTop", 0);
+  await expect(viewport).toHaveJSProperty("scrollTop", 0);
 });
 
 test("Glance mode hides landed branches and folds staged ones (COA-75)", async ({

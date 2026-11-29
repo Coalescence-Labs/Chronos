@@ -112,7 +112,7 @@ describe("ui primitives", () => {
       </InspectionSurface>,
     );
     expect(closed).toContain('aria-hidden="true"');
-    expect(closed).toContain('tabindex="-1"');
+    expect(closed).toContain('inert=""');
   });
 
   test("AppShell provides a skip link, main landmark, and footer theme control", () => {
