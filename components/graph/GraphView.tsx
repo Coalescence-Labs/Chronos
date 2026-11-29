@@ -22,7 +22,7 @@ import {
   stapleRole,
 } from "@/lib/graph";
 import type { Capsule, EdgeKind, GraphLayout, RepoHistory } from "@/lib/graph";
-import type { BranchTraceTarget } from "@/lib/graph/lines";
+import type { GraphTraceTarget } from "@/lib/graph/lines";
 import { ActiveBranchRail } from "./ActiveBranchRail";
 import {
   BASE_EDGE_WIDTH,
@@ -85,8 +85,8 @@ export interface GraphViewProps {
   /** True briefly while a Glance toggle restructures the graph: edges fade so
    *  they reform instead of snapping while nodes/rows glide to new positions. */
   reflowing?: boolean;
-  branchTrace?: BranchTraceTarget | null;
-  onBranchTraceChange?: (target: BranchTraceTarget | null) => void;
+  trace?: GraphTraceTarget | null;
+  onTraceChange?: (target: GraphTraceTarget | null) => void;
   /**
    * Soft Agent lens (concept A): SHAs referenced by the latest Graph Q&A answer.
    * Drawn as a quieter selection band than aria-selected — not a cosmic overlay.
@@ -122,8 +122,8 @@ export function GraphView({
   jumpTarget,
   capsules,
   reflowing = false,
-  branchTrace: branchTraceProp,
-  onBranchTraceChange,
+  trace: traceProp,
+  onTraceChange,
   lensShas = null,
   onNearEnd,
   defaultBranch,
@@ -210,12 +210,13 @@ export function GraphView({
 
   // A named ref can point inside another line. Keep its name and start the
   // trace at its own tip so newer commits on the owning line stay dimmed.
-  const [internalTrace, setInternalTrace] = useState<BranchTraceTarget | null>(null);
-  const branchTrace = onBranchTraceChange ? branchTraceProp : internalTrace;
-  const setBranchTrace = onBranchTraceChange ?? setInternalTrace;
-  const tracedLine = branchTrace ? lineBySha.get(branchTrace.tipSha) : undefined;
-  const tracedName = branchTrace?.name ?? tracedLine?.name;
-  const tracedTip = branchTrace?.name ? branchTrace.tipSha : tracedLine?.tipSha;
+  const [internalTrace, setInternalTrace] = useState<GraphTraceTarget | null>(null);
+  const trace = onTraceChange ? traceProp : internalTrace;
+  const setTrace = onTraceChange ?? setInternalTrace;
+  const tracedTip = trace?.tipSha;
+  const tracedLine = tracedTip ? lineBySha.get(tracedTip) : undefined;
+  const tracedName = trace?.kind === "branch" ? trace.name : undefined;
+  const traceAnnouncement = trace?.kind === "tag" ? `Tracing from tag ${trace.name}` : tracedName && `Tracing ${tracedName}`;
   const tracedShas = useMemo(() => {
     if (!tracedTip || !commitsBySha.has(tracedTip)) return null;
     const shas = new Set<string>();
@@ -235,8 +236,8 @@ export function GraphView({
     branchColor(lineBySha.get(sha)?.name, lane, defaultBranch);
 
   const toggleTrace = useCallback((tipSha: string, name: string) => {
-    setBranchTrace(tracedTip === tipSha && tracedName === name ? null : { tipSha, name });
-  }, [tracedTip, tracedName, setBranchTrace]);
+    setTrace(tracedTip === tipSha && tracedName === name ? null : { kind: "branch", tipSha, name });
+  }, [tracedTip, tracedName, setTrace]);
 
   const traceCommit = useCallback(
     (sha: string) => {
@@ -256,7 +257,7 @@ export function GraphView({
   // reducers side-effect-free.
   useEffect(() => {
     if (tracedTip) track({ name: "interaction", props: { kind: "trace" } });
-  }, [tracedTip, tracedName]);
+  }, [tracedTip, traceAnnouncement]);
 
   // Long-press peeks the full (otherwise-ellipsized) subject inline, without
   // opening the commit view — useful on phones where subjects truncate. The
@@ -283,10 +284,10 @@ export function GraphView({
   }, [expandedSha]);
 
   const clearAll = useCallback(() => {
-    setBranchTrace(null);
+    setTrace(null);
     setExpandedSha(null);
     onSelect?.(null);
-  }, [onSelect, setBranchTrace]);
+  }, [onSelect, setTrace]);
 
   const pressTimer = useRef(0);
   const pressOrigin = useRef<{ x: number; y: number; sha: string } | null>(null);
@@ -558,7 +559,7 @@ export function GraphView({
         Use the arrow keys to inspect commits, Space to trace a branch, and Escape to clear.
       </p>
       <p aria-live="polite" aria-atomic="true" className={styles.visuallyHidden}>
-        {tracedShas && tracedName && `Tracing ${tracedName}`}
+        {tracedShas && traceAnnouncement}
       </p>
       {railBranches.length > 0 ? (
         <ActiveBranchRail

@@ -72,7 +72,8 @@ export function GraphSearch({ history, onJump, className }: GraphSearchProps) {
   const jump = (result: GraphSearchResult) => {
     if (!result.loaded || query !== deferredQuery) return;
     close(false);
-    onJump({ sha: result.sha, kind: result.kind, name: result.kind === "branch" ? result.label : undefined });
+    const { sha, kind, label } = result;
+    onJump(kind === "commit" ? { sha, kind } : { sha, kind, name: label });
   };
 
   const onInputKey = (event: KeyboardEvent<HTMLInputElement>) => {
