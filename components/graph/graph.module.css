@@ -15,6 +15,30 @@
   overflow: hidden;
 }
 
+/* Below the active-branch rail: scroll area plus an optional docked aside
+   (the commit inspector, COA-810). The aside narrows the scroll area, so
+   messages truncate sooner while lanes keep their x positions. */
+.content {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  /* Query container for the docked aside: it sizes its content against this
+     row's width (cqi), so the content holds its final width while the
+     column animates open. */
+  container-type: inline-size;
+}
+
+/* Positioning context for the zoom controls, so they stay over the graph
+   and never over the docked aside. */
+.scrollArea {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
 .viewport {
   flex: 1;
   position: relative;

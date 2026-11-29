@@ -7,6 +7,7 @@ import {
   useMemo,
   useRef,
   useState,
+  type ReactNode,
 } from "react";
 import { setAgentContextDragData } from "@/lib/agent/chat-context";
 import { track } from "@/lib/analytics";
@@ -102,6 +103,12 @@ export interface GraphViewProps {
    * Defaults on; tip-row labels still handle the >25 case alone.
    */
   showActiveBranchRail?: boolean;
+  /**
+   * Docked beside the scroll area, below the active-branch rail (e.g. the
+   * commit inspector, COA-810). It takes width from the message column only:
+   * lanes keep their x positions because rows pad by graph width.
+   */
+  aside?: ReactNode;
 }
 
 export function GraphView({
@@ -117,6 +124,7 @@ export function GraphView({
   onNearEnd,
   defaultBranch,
   showActiveBranchRail = true,
+  aside,
 }: GraphViewProps) {
   const columns = useCommitColumns();
   const showHash = columns.includes("hash");
@@ -520,335 +528,340 @@ export function GraphView({
           }}
         />
       ) : null}
-      <div
-        ref={viewportRef}
-        className={styles.viewport}
-        role="listbox"
-        aria-label={`Commit graph, ${rowCount} commits`}
-        aria-activedescendant={selectedSha ? `gv-${selectedSha}` : undefined}
-        tabIndex={0}
-        onScroll={handleScroll}
-        onKeyDown={handleKeyDown}
-        // Clicking empty graph space (rows and badges stopPropagation) clears
-        // the selection/trace back to the default view.
-        onClick={() => clearAll()}
-      >
-        {pinned.length > 0 && (
-          // Sticky badges: redundant with the real ref rows (which stay the
-          // accessible source of truth), so the overlay is aria-hidden;
-          // clicking a badge jumps to that branch's tip.
-          <div className={styles.pinned} aria-hidden="true">
-            {pinned.map(({ line, start }, i) =>
-              shelves[i]! >= 0 ? (
-                <span
-                  key={`${line.name}@${line.tipRow}`}
-                  className={styles.pinnedBadge}
-                  data-pinned={line.name}
-                  data-source={line.source}
-                  style={{
-                    left: start,
-                    top: shelves[i]! * SHELF_HEIGHT + 6,
-                    color: branchColor(line.name, line.lane, defaultBranch),
-                    borderColor: branchColor(line.name, line.lane, defaultBranch),
-                  }}
-                  title={`${line.name} — jump to the tip`}
-                  draggable
-                  onDragStart={(event) => {
-                    event.stopPropagation();
-                    setAgentContextDragData(event.dataTransfer, {
-                      kind: "branch",
-                      sha: line.tipSha,
-                      label: line.name,
-                    });
-                  }}
-                  onClick={(event) => {
-                    event.stopPropagation();
-                    onSelect?.(line.tipSha);
-                    scrollToRow(line.tipRow);
-                  }}
-                >
-                  ↑ {line.name}
-                </span>
-              ) : null,
-            )}
-          </div>
-        )}
-        <div
-          className={`${styles.canvas}${reflowing ? ` ${styles.reflowing}` : ""}`}
-          style={{ height: totalHeight }}
-        >
-          <svg
-            className={styles.edges}
-            style={{ top: windowTop }}
-            width={graphWidth}
-            height={windowHeight}
-            aria-hidden="true"
+      <div className={styles.content}>
+        <div className={styles.scrollArea}>
+          <div
+            ref={viewportRef}
+            className={styles.viewport}
+            role="listbox"
+            aria-label={`Commit graph, ${rowCount} commits`}
+            aria-activedescendant={selectedSha ? `gv-${selectedSha}` : undefined}
+            tabIndex={0}
+            onScroll={handleScroll}
+            onKeyDown={handleKeyDown}
+            // Clicking empty graph space (rows and badges stopPropagation) clears
+            // the selection/trace back to the default view.
+            onClick={() => clearAll()}
           >
-            {visibleEdges.map((edge) => (
-              <path
-                key={`${edge.fromSha}-${edge.toSha}`}
-                d={edgePath(
-                  xOf(edge.fromLane),
-                  yOf(edge.fromRow),
-                  xOf(edge.viaLane),
-                  xOf(edge.toLane),
-                  yOf(edge.toRow),
-                  rowHeight,
-                )}
-                fill="none"
-                stroke={commitColor(edge.kind === "merge" ? edge.toSha : edge.fromSha, edge.viaLane)}
-                strokeWidth={edgeWidth}
-                strokeLinecap="round"
-                opacity={reflowing ? 0 : edgeDimmed(edge.fromSha, edge.toSha, edge.kind) ? 0.12 : 1}
-              />
-            ))}
-            {visibleOpenEdges.map((edge) => (
-              <line
-                key={`${edge.fromSha}-${edge.toSha}`}
-                x1={xOf(edge.fromLane)}
-                y1={yOf(edge.fromRow)}
-                x2={xOf(edge.fromLane)}
-                y2={yOf(edge.fromRow) + rowHeight * 0.75}
-                stroke={commitColor(edge.fromSha, edge.fromLane)}
-                strokeWidth={edgeWidth}
-                strokeDasharray="2 5"
-                strokeLinecap="round"
-                opacity={reflowing ? 0 : isDimmed(edge.fromSha) ? 0.1 : 0.55}
-              />
-            ))}
-            {visiblePlacements.map((placed) => {
-              // Glance capsule: a folded branch — draw a stadium pill, not a
-              // node, so it reads as "several commits collapsed here".
-              if (capsules?.has(placed.sha)) {
-                const w = nodeRadius * 3.2;
-                const h = nodeRadius * 2;
-                return (
-                  <rect
-                    key={placed.sha}
-                    className={styles.node}
-                    x={xOf(placed.lane) - w / 2}
-                    y={yOf(placed.row) - h / 2}
-                    width={w}
-                    height={h}
-                    rx={h / 2}
-                    fill="var(--bg-elevated)"
-                    stroke={commitColor(placed.sha, placed.lane)}
-                    strokeWidth={2}
-                    strokeDasharray="3 2"
-                    opacity={isDimmed(placed.sha) ? 0.18 : 1}
-                    style={{ transform: placed.sha === selectedSha ? "scale(1.3)" : undefined }}
-                  />
-                );
-              }
-              const isMerge = (commitsBySha.get(placed.sha)?.parents.length ?? 0) > 1;
-              return (
-                <circle
-                  key={placed.sha}
-                  className={styles.node}
-                  cx={xOf(placed.lane)}
-                  cy={yOf(placed.row)}
-                  r={nodeRadius}
-                  fill={isMerge ? "var(--bg-elevated)" : commitColor(placed.sha, placed.lane)}
-                  stroke={commitColor(placed.sha, placed.lane)}
-                  strokeWidth={isMerge ? 2 : 0}
-                  opacity={isDimmed(placed.sha) ? 0.18 : 1}
-                  style={{ transform: placed.sha === selectedSha ? "scale(1.6)" : undefined }}
-                />
-              );
-            })}
-          </svg>
-          {visiblePlacements.map((placed) => {
-            const commit = commitsBySha.get(placed.sha);
-            const labels = labelsBySha.get(placed.sha);
-            const refsLeft = xOf(placed.lane) + nodeRadius + 6;
-            // Estimated badge row width so the message starts clear of the badges.
-            const refsWidth = labels
-              ? labels.reduce(
-                  (width, label) => width + estimateBadgeWidth(label.name),
-                  (labels.length - 1) * 4,
-                )
-              : 0;
-            const padLeft = Math.max(graphWidth + 8, labels ? refsLeft + refsWidth + 8 : 0);
-            return (
-              <div
-                key={placed.sha}
-                id={`gv-${placed.sha}`}
-                ref={placed.sha === expandedSha ? measureExpanded : undefined}
-                role="option"
-                aria-selected={placed.sha === selectedSha}
-                aria-posinset={placed.row + 1}
-                aria-setsize={rowCount}
-                className={`${styles.row}${placed.sha === expandedSha ? ` ${styles.expanded}` : ""}`}
-                data-dimmed={isDimmed(placed.sha) || undefined}
-                data-expanded={placed.sha === expandedSha || undefined}
-                data-lens={lensSet?.has(placed.sha) || undefined}
-                style={{
-                  top: rowTop(placed.row),
-                  height: placed.sha === expandedSha ? undefined : rowHeight,
-                  minHeight: rowHeight,
-                  paddingLeft: padLeft,
-                }}
-                onPointerDown={(event) => startPress(placed.sha, event)}
-                onPointerMove={movePress}
-                onPointerUp={endPress}
-                onPointerLeave={endPress}
-                onContextMenu={(event) => event.preventDefault()}
-                onClick={(event) => {
-                  event.stopPropagation();
-                  if (suppressClick.current) {
-                    suppressClick.current = false; // this click ended a long-press
-                    return;
-                  }
-                  // A normal click while a peek is open collapses it first
-                  // (clicking any other commit/branch dismisses the expansion).
-                  if (expandedSha) setExpandedSha(null);
-                  // Graph/lane side highlights the branch; the message/hash
-                  // side opens the commit (touch-friendly split, COA mobile).
-                  const x = event.clientX - event.currentTarget.getBoundingClientRect().left;
-                  if (x < padLeft) traceCommit(placed.sha);
-                  else onSelect?.(placed.sha === selectedSha ? null : placed.sha);
-                }}
-              >
-                {labels && (
-                  <span className={styles.refs} style={{ left: refsLeft }}>
-                    {labels.map((label) => {
-                      const role =
-                        label.type === "branch" ? branchRole(label.name, defaultBranch) : undefined;
-                      const color = role
-                        ? branchColor(label.name, placed.lane, defaultBranch)
-                        : commitColor(placed.sha, placed.lane);
-                      // Branch badges wear their line's color so label and
-                      // line read as one thing; staple branches fill the
-                      // pill in their fixed color (COA-784). Merged-branch
-                      // names (recovered from merge messages) are quiet
-                      // annotations, not pills.
-                      const identity =
-                        label.type === "tag"
-                          ? undefined
-                          : role
-                            ? { background: color, borderColor: color, color: "var(--on-accent)" }
-                            : { color, borderColor: color };
-                      // Tags are point markers; branch/merged labels name a
-                      // line, so clicking one traces it (COA-84).
-                      if (label.type === "tag") {
-                        return (
-                          <span
-                            key={label.name}
-                            className={styles.badge}
-                            data-ref-type={label.type}
-                            title={label.name}
-                          >
-                            {label.name}
-                          </span>
-                        );
-                      }
-                      const traced = tracedLine?.tipSha === placed.sha;
-                      return (
-                        <button
-                          key={label.name}
-                          type="button"
-                          className={styles.badge}
-                          data-ref-type={label.type}
-                          data-branch-role={role}
-                          data-traced={traced || undefined}
-                          title={traced ? `${label.name} — clear trace` : `Trace ${label.name}`}
-                          aria-label={traced ? `Clear trace of ${label.name}` : `Trace ${label.name}`}
-                          aria-pressed={traced}
-                          style={identity}
-                          draggable
-                          onDragStart={(event) => {
-                            event.stopPropagation();
-                            setAgentContextDragData(event.dataTransfer, {
-                              kind: "branch",
-                              sha: placed.sha,
-                              label: label.name,
-                            });
-                          }}
-                          onClick={(event) => {
-                            event.stopPropagation();
-                            toggleTrace(placed.sha);
-                          }}
-                        >
-                          {label.name}
-                        </button>
-                      );
-                    })}
-                  </span>
-                )}
-                {capsules?.has(placed.sha) && (
-                  <span className={styles.capsuleCount}>
-                    {capsules.get(placed.sha)!.commitCount} commits
-                  </span>
-                )}
-                <span
-                  className={`${styles.message} ${styles.agentDrag}`}
-                  draggable
-                  title="Drag into Agent for context"
-                  onDragStart={(event) => {
-                    event.stopPropagation();
-                    if (!commit) return;
-                    setAgentContextDragData(event.dataTransfer, {
-                      kind: "commit",
-                      sha: placed.sha,
-                      label: placed.sha.slice(0, 7),
-                      message: commit.message.split("\n")[0]?.slice(0, 200),
-                    });
-                  }}
-                >
-                  {commit?.message}
-                </span>
-                {showMetadata && commit && (
-                  <span
-                    className={`${styles.meta} ${styles.agentDrag}`}
-                    draggable
-                    title="Drag into Agent for context"
-                    onDragStart={(event) => {
-                      event.stopPropagation();
-                      setAgentContextDragData(event.dataTransfer, {
-                        kind: "commit",
-                        sha: placed.sha,
-                        label: placed.sha.slice(0, 7),
-                        message: commit.message.split("\n")[0]?.slice(0, 200),
-                      });
-                    }}
-                  >
-                    {[
-                      showHash && placed.sha.slice(0, 7),
-                      showAuthor && commit.author,
-                      showDate && commit.date.slice(0, 10),
-                    ].filter(Boolean).join(" · ")}
-                  </span>
+            {pinned.length > 0 && (
+              // Sticky badges: redundant with the real ref rows (which stay the
+              // accessible source of truth), so the overlay is aria-hidden;
+              // clicking a badge jumps to that branch's tip.
+              <div className={styles.pinned} aria-hidden="true">
+                {pinned.map(({ line, start }, i) =>
+                  shelves[i]! >= 0 ? (
+                    <span
+                      key={`${line.name}@${line.tipRow}`}
+                      className={styles.pinnedBadge}
+                      data-pinned={line.name}
+                      data-source={line.source}
+                      style={{
+                        left: start,
+                        top: shelves[i]! * SHELF_HEIGHT + 6,
+                        color: branchColor(line.name, line.lane, defaultBranch),
+                        borderColor: branchColor(line.name, line.lane, defaultBranch),
+                      }}
+                      title={`${line.name} — jump to the tip`}
+                      draggable
+                      onDragStart={(event) => {
+                        event.stopPropagation();
+                        setAgentContextDragData(event.dataTransfer, {
+                          kind: "branch",
+                          sha: line.tipSha,
+                          label: line.name,
+                        });
+                      }}
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        onSelect?.(line.tipSha);
+                        scrollToRow(line.tipRow);
+                      }}
+                    >
+                      ↑ {line.name}
+                    </span>
+                  ) : null,
                 )}
               </div>
-            );
-          })}
+            )}
+            <div
+              className={`${styles.canvas}${reflowing ? ` ${styles.reflowing}` : ""}`}
+              style={{ height: totalHeight }}
+            >
+              <svg
+                className={styles.edges}
+                style={{ top: windowTop }}
+                width={graphWidth}
+                height={windowHeight}
+                aria-hidden="true"
+              >
+                {visibleEdges.map((edge) => (
+                  <path
+                    key={`${edge.fromSha}-${edge.toSha}`}
+                    d={edgePath(
+                      xOf(edge.fromLane),
+                      yOf(edge.fromRow),
+                      xOf(edge.viaLane),
+                      xOf(edge.toLane),
+                      yOf(edge.toRow),
+                      rowHeight,
+                    )}
+                    fill="none"
+                    stroke={commitColor(edge.kind === "merge" ? edge.toSha : edge.fromSha, edge.viaLane)}
+                    strokeWidth={edgeWidth}
+                    strokeLinecap="round"
+                    opacity={reflowing ? 0 : edgeDimmed(edge.fromSha, edge.toSha, edge.kind) ? 0.12 : 1}
+                  />
+                ))}
+                {visibleOpenEdges.map((edge) => (
+                  <line
+                    key={`${edge.fromSha}-${edge.toSha}`}
+                    x1={xOf(edge.fromLane)}
+                    y1={yOf(edge.fromRow)}
+                    x2={xOf(edge.fromLane)}
+                    y2={yOf(edge.fromRow) + rowHeight * 0.75}
+                    stroke={commitColor(edge.fromSha, edge.fromLane)}
+                    strokeWidth={edgeWidth}
+                    strokeDasharray="2 5"
+                    strokeLinecap="round"
+                    opacity={reflowing ? 0 : isDimmed(edge.fromSha) ? 0.1 : 0.55}
+                  />
+                ))}
+                {visiblePlacements.map((placed) => {
+                  // Glance capsule: a folded branch — draw a stadium pill, not a
+                  // node, so it reads as "several commits collapsed here".
+                  if (capsules?.has(placed.sha)) {
+                    const w = nodeRadius * 3.2;
+                    const h = nodeRadius * 2;
+                    return (
+                      <rect
+                        key={placed.sha}
+                        className={styles.node}
+                        x={xOf(placed.lane) - w / 2}
+                        y={yOf(placed.row) - h / 2}
+                        width={w}
+                        height={h}
+                        rx={h / 2}
+                        fill="var(--bg-elevated)"
+                        stroke={commitColor(placed.sha, placed.lane)}
+                        strokeWidth={2}
+                        strokeDasharray="3 2"
+                        opacity={isDimmed(placed.sha) ? 0.18 : 1}
+                        style={{ transform: placed.sha === selectedSha ? "scale(1.3)" : undefined }}
+                      />
+                    );
+                  }
+                  const isMerge = (commitsBySha.get(placed.sha)?.parents.length ?? 0) > 1;
+                  return (
+                    <circle
+                      key={placed.sha}
+                      className={styles.node}
+                      cx={xOf(placed.lane)}
+                      cy={yOf(placed.row)}
+                      r={nodeRadius}
+                      fill={isMerge ? "var(--bg-elevated)" : commitColor(placed.sha, placed.lane)}
+                      stroke={commitColor(placed.sha, placed.lane)}
+                      strokeWidth={isMerge ? 2 : 0}
+                      opacity={isDimmed(placed.sha) ? 0.18 : 1}
+                      style={{ transform: placed.sha === selectedSha ? "scale(1.6)" : undefined }}
+                    />
+                  );
+                })}
+              </svg>
+              {visiblePlacements.map((placed) => {
+                const commit = commitsBySha.get(placed.sha);
+                const labels = labelsBySha.get(placed.sha);
+                const refsLeft = xOf(placed.lane) + nodeRadius + 6;
+                // Estimated badge row width so the message starts clear of the badges.
+                const refsWidth = labels
+                  ? labels.reduce(
+                      (width, label) => width + estimateBadgeWidth(label.name),
+                      (labels.length - 1) * 4,
+                    )
+                  : 0;
+                const padLeft = Math.max(graphWidth + 8, labels ? refsLeft + refsWidth + 8 : 0);
+                return (
+                  <div
+                    key={placed.sha}
+                    id={`gv-${placed.sha}`}
+                    ref={placed.sha === expandedSha ? measureExpanded : undefined}
+                    role="option"
+                    aria-selected={placed.sha === selectedSha}
+                    aria-posinset={placed.row + 1}
+                    aria-setsize={rowCount}
+                    className={`${styles.row}${placed.sha === expandedSha ? ` ${styles.expanded}` : ""}`}
+                    data-dimmed={isDimmed(placed.sha) || undefined}
+                    data-expanded={placed.sha === expandedSha || undefined}
+                    data-lens={lensSet?.has(placed.sha) || undefined}
+                    style={{
+                      top: rowTop(placed.row),
+                      height: placed.sha === expandedSha ? undefined : rowHeight,
+                      minHeight: rowHeight,
+                      paddingLeft: padLeft,
+                    }}
+                    onPointerDown={(event) => startPress(placed.sha, event)}
+                    onPointerMove={movePress}
+                    onPointerUp={endPress}
+                    onPointerLeave={endPress}
+                    onContextMenu={(event) => event.preventDefault()}
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      if (suppressClick.current) {
+                        suppressClick.current = false; // this click ended a long-press
+                        return;
+                      }
+                      // A normal click while a peek is open collapses it first
+                      // (clicking any other commit/branch dismisses the expansion).
+                      if (expandedSha) setExpandedSha(null);
+                      // Graph/lane side highlights the branch; the message/hash
+                      // side opens the commit (touch-friendly split, COA mobile).
+                      const x = event.clientX - event.currentTarget.getBoundingClientRect().left;
+                      if (x < padLeft) traceCommit(placed.sha);
+                      else onSelect?.(placed.sha === selectedSha ? null : placed.sha);
+                    }}
+                  >
+                    {labels && (
+                      <span className={styles.refs} style={{ left: refsLeft }}>
+                        {labels.map((label) => {
+                          const role =
+                            label.type === "branch" ? branchRole(label.name, defaultBranch) : undefined;
+                          const color = role
+                            ? branchColor(label.name, placed.lane, defaultBranch)
+                            : commitColor(placed.sha, placed.lane);
+                          // Branch badges wear their line's color so label and
+                          // line read as one thing; staple branches fill the
+                          // pill in their fixed color (COA-784). Merged-branch
+                          // names (recovered from merge messages) are quiet
+                          // annotations, not pills.
+                          const identity =
+                            label.type === "tag"
+                              ? undefined
+                              : role
+                                ? { background: color, borderColor: color, color: "var(--on-accent)" }
+                                : { color, borderColor: color };
+                          // Tags are point markers; branch/merged labels name a
+                          // line, so clicking one traces it (COA-84).
+                          if (label.type === "tag") {
+                            return (
+                              <span
+                                key={label.name}
+                                className={styles.badge}
+                                data-ref-type={label.type}
+                                title={label.name}
+                              >
+                                {label.name}
+                              </span>
+                            );
+                          }
+                          const traced = tracedLine?.tipSha === placed.sha;
+                          return (
+                            <button
+                              key={label.name}
+                              type="button"
+                              className={styles.badge}
+                              data-ref-type={label.type}
+                              data-branch-role={role}
+                              data-traced={traced || undefined}
+                              title={traced ? `${label.name} — clear trace` : `Trace ${label.name}`}
+                              aria-label={traced ? `Clear trace of ${label.name}` : `Trace ${label.name}`}
+                              aria-pressed={traced}
+                              style={identity}
+                              draggable
+                              onDragStart={(event) => {
+                                event.stopPropagation();
+                                setAgentContextDragData(event.dataTransfer, {
+                                  kind: "branch",
+                                  sha: placed.sha,
+                                  label: label.name,
+                                });
+                              }}
+                              onClick={(event) => {
+                                event.stopPropagation();
+                                toggleTrace(placed.sha);
+                              }}
+                            >
+                              {label.name}
+                            </button>
+                          );
+                        })}
+                      </span>
+                    )}
+                    {capsules?.has(placed.sha) && (
+                      <span className={styles.capsuleCount}>
+                        {capsules.get(placed.sha)!.commitCount} commits
+                      </span>
+                    )}
+                    <span
+                      className={`${styles.message} ${styles.agentDrag}`}
+                      draggable
+                      title="Drag into Agent for context"
+                      onDragStart={(event) => {
+                        event.stopPropagation();
+                        if (!commit) return;
+                        setAgentContextDragData(event.dataTransfer, {
+                          kind: "commit",
+                          sha: placed.sha,
+                          label: placed.sha.slice(0, 7),
+                          message: commit.message.split("\n")[0]?.slice(0, 200),
+                        });
+                      }}
+                    >
+                      {commit?.message}
+                    </span>
+                    {showMetadata && commit && (
+                      <span
+                        className={`${styles.meta} ${styles.agentDrag}`}
+                        draggable
+                        title="Drag into Agent for context"
+                        onDragStart={(event) => {
+                          event.stopPropagation();
+                          setAgentContextDragData(event.dataTransfer, {
+                            kind: "commit",
+                            sha: placed.sha,
+                            label: placed.sha.slice(0, 7),
+                            message: commit.message.split("\n")[0]?.slice(0, 200),
+                          });
+                        }}
+                      >
+                        {[
+                          showHash && placed.sha.slice(0, 7),
+                          showAuthor && commit.author,
+                          showDate && commit.date.slice(0, 10),
+                        ].filter(Boolean).join(" · ")}
+                      </span>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+          <div className={styles.zoomControls}>
+            <button
+              type="button"
+              className={styles.zoomButton}
+              aria-label="Zoom out"
+              onClick={() => setZoomAnchored(zoomRef.current / ZOOM_STEP)}
+            >
+              −
+            </button>
+            <button
+              type="button"
+              className={`${styles.zoomButton} ${styles.zoomReadout}`}
+              aria-label={`${Math.round(zoom * 100)}% Reset zoom`}
+              onClick={() => setZoomAnchored(1)}
+            >
+              {`${Math.round(zoom * 100)}%`}
+            </button>
+            <button
+              type="button"
+              className={styles.zoomButton}
+              aria-label="Zoom in"
+              onClick={() => setZoomAnchored(zoomRef.current * ZOOM_STEP)}
+            >
+              +
+            </button>
+          </div>
         </div>
-      </div>
-      <div className={styles.zoomControls}>
-        <button
-          type="button"
-          className={styles.zoomButton}
-          aria-label="Zoom out"
-          onClick={() => setZoomAnchored(zoomRef.current / ZOOM_STEP)}
-        >
-          −
-        </button>
-        <button
-          type="button"
-          className={`${styles.zoomButton} ${styles.zoomReadout}`}
-          aria-label={`${Math.round(zoom * 100)}% Reset zoom`}
-          onClick={() => setZoomAnchored(1)}
-        >
-          {`${Math.round(zoom * 100)}%`}
-        </button>
-        <button
-          type="button"
-          className={styles.zoomButton}
-          aria-label="Zoom in"
-          onClick={() => setZoomAnchored(zoomRef.current * ZOOM_STEP)}
-        >
-          +
-        </button>
+        {aside}
       </div>
     </div>
   );

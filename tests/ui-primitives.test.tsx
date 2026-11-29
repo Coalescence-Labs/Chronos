@@ -115,6 +115,29 @@ describe("ui primitives", () => {
     expect(closed).toContain('tabindex="-1"');
   });
 
+  test("InspectionSurface docks in-flow on laptops only when asked (COA-810)", async () => {
+    // CSS-module classes are undefined under bun test; check the wiring in source.
+    const source = await Bun.file("components/ui/InspectionSurface.tsx").text();
+    expect(source).toContain("docked = false");
+    expect(source).toContain("docked ? `${styles.surface} ${styles.docked}` : styles.surface");
+    const explorer = await Bun.file("components/repo/GraphExplorer.tsx").text();
+    expect(explorer).toMatch(/aside=\{\s*<InspectionSurface\s+docked/);
+
+    const css = await Bun.file("components/ui/inspection.module.css").text();
+    const laptop = css.slice(css.indexOf("@media (min-width: 880px)"));
+    expect(laptop).toMatch(/\.surface\.docked\s*\{[^}]*position:\s*relative/);
+    expect(laptop).toMatch(/\.surface\.docked\s*\{[^}]*width:\s*0/);
+    // Content holds the final (container-relative) width while the column
+    // animates, so fields never start squeezed and rewrap.
+    expect(laptop).toMatch(/--docked-width:\s*min\(360px,\s*42cqi\)/);
+    expect(laptop).toMatch(/\.surface\.docked \.body\s*\{[^}]*width:\s*var\(--docked-width\)/);
+    const graphCss = await Bun.file("components/graph/graph.module.css").text();
+    expect(graphCss).toMatch(/\.content\s*\{[^}]*container-type:\s*inline-size/);
+    // The phone sheet block never mentions docked: phones always get the sheet.
+    const phone = css.slice(css.indexOf("@media (max-width: 879px)"), css.indexOf("@media (min-width: 880px)"));
+    expect(phone).not.toContain("docked");
+  });
+
   test("AppShell provides a skip link, main landmark, and footer theme control", () => {
     const html = renderToStaticMarkup(<AppShell>graph</AppShell>);
     expect(html).toContain("Skip to content");

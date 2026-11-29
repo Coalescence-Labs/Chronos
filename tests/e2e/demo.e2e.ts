@@ -84,6 +84,49 @@ for (const viewport of [{ width: 1000, height: 510 }, { width: 720, height: 600 
   });
 }
 
+test("desktop commit inspector docks in the graph card without moving lanes (COA-810)", async ({ page, isMobile }) => {
+  test.skip(isMobile, "phone keeps the bottom sheet");
+  await page.goto("/demo");
+  const graph = page.getByRole("listbox", { name: /commit graph/i });
+  const row = page.getByRole("option").filter({ hasText: "Release v0.3.0" });
+  const node = graph.locator("svg circle").first();
+  const zoom = page.getByRole("button", { name: "Zoom in" });
+  const nodeBefore = (await node.boundingBox())!;
+  const rowBefore = (await row.boundingBox())!;
+  const graphBefore = (await graph.boundingBox())!;
+
+  await page.getByText("Release v0.3.0", { exact: true }).click();
+  const inspector = page.getByRole("complementary", { name: /Commit/ });
+  await expect(inspector).toContainText("v0.3.0");
+  // Wait out the width transition: two consecutive reads agree.
+  let lastWidth = -1;
+  await expect
+    .poll(async () => {
+      const width = (await inspector.boundingBox())!.width;
+      const settled = width > 200 && Math.abs(width - lastWidth) < 0.5;
+      lastWidth = width;
+      return settled;
+    })
+    .toBe(true);
+  const panel = (await inspector.boundingBox())!;
+  const graphAfter = (await graph.boundingBox())!;
+
+  // Lanes stay put; only the message column gives up width.
+  expect((await node.boundingBox())!.x).toBeCloseTo(nodeBefore.x, 0);
+  const rowAfter = (await row.boundingBox())!;
+  expect(rowAfter.width).toBeLessThan(rowBefore.width - panel.width / 2);
+  expect(rowAfter.x + rowAfter.width).toBeLessThanOrEqual(panel.x + 1);
+  // Docked inside the card: right of the scroll area, level with it, card edge unchanged.
+  expect(panel.x).toBeCloseTo(graphAfter.x + graphAfter.width, 0);
+  expect(panel.y).toBeCloseTo(graphAfter.y, 0);
+  expect(Math.abs(panel.x + panel.width - (graphBefore.x + graphBefore.width))).toBeLessThanOrEqual(2);
+  // Zoom controls stay over the graph, not the inspector.
+  expect((await zoom.boundingBox())!.x).toBeLessThan(panel.x);
+
+  await page.getByRole("button", { name: "Close inspector" }).click();
+  await expect.poll(async () => (await row.boundingBox())!.width).toBeCloseTo(rowBefore.width, 0);
+});
+
 test("commit rows honor saved metadata preferences after reload", async ({ page }) => {
   await page.goto("/demo");
   const row = page.getByRole("option").filter({ hasText: "Release v0.3.0" });

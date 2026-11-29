@@ -332,41 +332,44 @@ export function GraphExplorer({
         lensShas={lensShas}
         onNearEnd={onNearEnd}
         defaultBranch={defaultBranch}
-      />
-      <InspectionSurface
-        open={selected !== undefined}
-        onClose={() => setSelectedSha(null)}
-        title={selected ? `Commit ${selected.sha.slice(0, 7)}` : "Commit"}
-      >
-        {selected && (
-          <dl className={styles.details}>
-            <dt>Message</dt>
-            <dd>{selected.message}</dd>
-            <dt>Author</dt>
-            <dd>{selected.author}</dd>
-            <dt>Date</dt>
-            <dd>{new Date(selected.date).toLocaleString()}</dd>
-            <dt>SHA</dt>
-            <dd>
-              <CopyButton value={selected.sha} label="Copy full SHA">
-                {selected.sha}
-              </CopyButton>
-            </dd>
-            <dt>{selected.parents.length === 1 ? "Parent" : "Parents"}</dt>
-            <dd className={styles.mono}>
-              {selected.parents.length === 0
-                ? "none (root commit)"
-                : selected.parents.map((p) => p.slice(0, 7)).join(", ")}
-            </dd>
-            {selectedRefs.length > 0 && (
-              <>
-                <dt>Refs</dt>
-                <dd>{selectedRefs.map((ref) => ref.name).join(", ")}</dd>
-              </>
+        aside={
+          <InspectionSurface
+            docked
+            open={selected !== undefined}
+            onClose={() => setSelectedSha(null)}
+            title={selected ? `Commit ${selected.sha.slice(0, 7)}` : "Commit"}
+          >
+            {selected && (
+              <dl className={styles.details}>
+                <dt>Message</dt>
+                <dd>{selected.message}</dd>
+                <dt>Author</dt>
+                <dd>{selected.author}</dd>
+                <dt>Date</dt>
+                <dd>{new Date(selected.date).toLocaleString()}</dd>
+                <dt>SHA</dt>
+                <dd>
+                  <CopyButton value={selected.sha} label="Copy full SHA">
+                    {selected.sha}
+                  </CopyButton>
+                </dd>
+                <dt>{selected.parents.length === 1 ? "Parent" : "Parents"}</dt>
+                <dd className={styles.mono}>
+                  {selected.parents.length === 0
+                    ? "none (root commit)"
+                    : selected.parents.map((p) => p.slice(0, 7)).join(", ")}
+                </dd>
+                {selectedRefs.length > 0 && (
+                  <>
+                    <dt>Refs</dt>
+                    <dd>{selectedRefs.map((ref) => ref.name).join(", ")}</dd>
+                  </>
+                )}
+              </dl>
             )}
-          </dl>
-        )}
-      </InspectionSurface>
+          </InspectionSurface>
+        }
+      />
     </div>
     </RepoAgentChrome>
   );
