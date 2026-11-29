@@ -515,26 +515,34 @@ test("theme toggle collapses to an icon on phones and expands on tap", async ({
   await expect(trigger).toBeVisible();
 });
 
-test("theme toggle stays fully expanded on wide screens", async ({ page, isMobile }) => {
-  test.skip(isMobile, "wide screens never collapse the toggle");
+test("theme toggle is collapsed on wide screens too", async ({ page, isMobile }) => {
+  test.skip(isMobile, "phone collapse is covered by the guest theme control test");
   await page.goto("/demo");
+  const trigger = page.getByRole("button", { name: /Change theme/ });
+  await expect(trigger).toBeVisible();
+  for (const name of ["System theme", "Dark theme", "Light theme"]) {
+    await expect(page.getByRole("radio", { name })).toBeHidden();
+  }
+  await trigger.click();
   for (const name of ["System theme", "Dark theme", "Light theme"]) {
     await expect(page.getByRole("radio", { name })).toBeVisible();
   }
-  await expect(page.getByRole("button", { name: /Change theme/ })).toBeHidden();
 });
 
 test("the theme-color meta tracks the active theme (mobile status bar)", async ({
   page,
   isMobile,
 }) => {
-  test.skip(isMobile, "uses the always-expanded desktop toggle to switch themes");
+  test.skip(isMobile, "desktop header control; phone uses the same trigger");
   await page.goto("/demo");
   const meta = page.locator('meta[name="theme-color"]');
   await expect(meta).toHaveCount(1); // exactly one, JS-managed
 
+  const trigger = page.getByRole("button", { name: /Change theme/ });
+  await trigger.click();
   await page.getByRole("radio", { name: "Dark theme" }).click();
   await expect(meta).toHaveAttribute("content", "#0a0c10"); // --bg dark
+  await trigger.click();
   await page.getByRole("radio", { name: "Light theme" }).click();
   await expect(meta).toHaveAttribute("content", "#f7f4ed"); // --bg light (Sumi-e paper)
 });

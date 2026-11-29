@@ -95,20 +95,45 @@ export function ActiveBranchRail({ branches, tracedTip = null, onActivate }: Act
   const [fit, setFit] = useState<RailFit | null>(null);
 
   const measure = useCallback(() => {
+    const rail = railRef.current;
     const strip = stripRef.current;
-    if (!strip) return;
-    const items = Array.from(strip.children) as HTMLElement[];
-    const ends = items.map((item) => item.offsetLeft + item.offsetWidth);
-    const gap = parseFloat(getComputedStyle(railRef.current ?? strip).columnGap) || 0;
+    if (!rail || !strip) return;
+    const stripStyle = getComputedStyle(strip);
+    const railStyle = getComputedStyle(rail);
+
+    // Natural chip widths (concealed chips are out of flow but measurable),
+    // laid end to end with the strip's gap.
+    const chipGap = parseFloat(stripStyle.columnGap) || 0;
+    let run = 0;
+    const ends = (Array.from(strip.children) as HTMLElement[]).map(
+      (chip, index) => (run += chip.offsetWidth + (index > 0 ? chipGap : 0)),
+    );
+
+    // Room for the strip (+ control): the rail's content box minus the
+    // label, pinned staples and divider at their natural widths.
+    const gap = parseFloat(railStyle.columnGap) || 0;
+    let room = rail.clientWidth - parseFloat(railStyle.paddingLeft) - parseFloat(railStyle.paddingRight);
+    for (const child of Array.from(rail.children) as HTMLElement[]) {
+      if (child === strip || child === moreRef.current || child === finderRef.current) continue;
+      const style = getComputedStyle(child);
+      if (style.display === "none") continue;
+      room -=
+        Math.max(child.offsetWidth, child.scrollWidth) +
+        parseFloat(style.marginLeft) +
+        parseFloat(style.marginRight) +
+        gap;
+    }
+    // The cap bounds the strip's chips (its box includes ring padding).
+    const maxWidth = parseFloat(stripStyle.maxWidth);
+    const cap = Number.isFinite(maxWidth)
+      ? maxWidth - parseFloat(stripStyle.paddingLeft) - parseFloat(stripStyle.paddingRight)
+      : Number.POSITIVE_INFINITY;
+
     // A hidden control measures 0; keep the last real width.
     if (moreRef.current?.offsetWidth) moreWidth.current = moreRef.current.offsetWidth;
-    // Chips must end before the strip's right padding (ring room).
-    const stripWidth = strip.clientWidth - (parseFloat(getComputedStyle(strip).paddingRight) || 0);
     const truncated = strip.dataset.truncated === "true";
-    setFit((prev) => {
-      const next = fitRail(ends, stripWidth, moreWidth.current, gap, Boolean(prev?.more), truncated);
-      return prev && prev.visible === next.visible && prev.more === next.more ? prev : next;
-    });
+    const next = fitRail(ends, room, moreWidth.current, gap, truncated, cap);
+    setFit((prev) => (prev && prev.visible === next.visible && prev.more === next.more ? prev : next));
   }, []);
 
   useLayoutEffect(() => {

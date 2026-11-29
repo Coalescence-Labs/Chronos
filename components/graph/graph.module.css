@@ -402,7 +402,12 @@ button.badge {
    exactly where they'd sit without it. */
 .branchRailList {
   position: relative;
-  flex: 1;
+  /* Content-sized up to a cap: on wide screens the rail stays a compact
+     group (~6–8 recent branches) instead of a wall of chips, and "+N more"
+     follows the last chip. Below the cap it shrinks and the fit logic
+     conceals what doesn't fit, as before. */
+  flex: 0 1 auto;
+  max-width: var(--branch-strip-max, 48rem);
   min-width: 0;
   overflow: hidden;
   padding: var(--space-1);
@@ -422,8 +427,15 @@ button.badge {
   min-width: 0;
 }
 
+/* Concealed chips leave the flow (so the strip hugs the visible ones and
+   "+N more" follows the last chip) but stay measurable at natural width. */
 .branchRailItem[data-concealed] {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: max-content;
   visibility: hidden;
+  pointer-events: none;
 }
 
 /* Chip-sized pill; the ::after extends its hit area to the touch target

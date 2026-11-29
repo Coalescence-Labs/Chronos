@@ -29,31 +29,29 @@ describe("fitRail (COA-811)", () => {
   const ends = [50, 108, 166, 224];
 
   test("everything fits: no more control", () => {
-    expect(fitRail(ends, 230, 80, 8, false)).toEqual({ visible: 4, more: false });
+    expect(fitRail(ends, 230, 80, 8)).toEqual({ visible: 4, more: false });
   });
 
   test("overflow reserves room for the more control", () => {
-    // 200 wide: only 200 - 80 - 8 = 112 for chips → 2 fit.
-    expect(fitRail(ends, 200, 80, 8, false)).toEqual({ visible: 2, more: true });
+    // 200 of room: 200 - 80 - 8 = 112 for chips → 2 fit.
+    expect(fitRail(ends, 200, 80, 8)).toEqual({ visible: 2, more: true });
   });
 
-  test("the decision doesn't flip when the control itself appears", () => {
-    // Once shown, the strip shrinks by the control; the answer must not change.
-    const shown = fitRail(ends, 200 - 80 - 8, 80, 8, true);
-    expect(shown).toEqual({ visible: 2, more: true });
-    // And widening back past the full width hides the control again.
-    expect(fitRail(ends, 230 - 80 - 8, 80, 8, true)).toEqual({ visible: 4, more: false });
+  test("the cap keeps wide rails compact; the control sits outside it", () => {
+    // Plenty of room, but the strip is capped at 120 → 2 chips + control.
+    expect(fitRail(ends, 1000, 80, 8, false, 120)).toEqual({ visible: 2, more: true });
+    // Under the cap everything still fits.
+    expect(fitRail(ends, 1000, 80, 8, false, 300)).toEqual({ visible: 4, more: false });
   });
 
   test("branches beyond the rendered chips force the control and its room", () => {
-    // Everything rendered would fit, but more exist past the render limit.
-    expect(fitRail(ends, 230, 80, 8, false, true)).toEqual({ visible: 2, more: true });
-    expect(fitRail([], 230, 80, 8, false, true)).toEqual({ visible: 0, more: true });
+    expect(fitRail(ends, 230, 80, 8, true)).toEqual({ visible: 2, more: true });
+    expect(fitRail([], 230, 80, 8, true)).toEqual({ visible: 0, more: true });
   });
 
   test("a rail too narrow for any chip still offers the control", () => {
-    expect(fitRail(ends, 60, 80, 8, false)).toEqual({ visible: 0, more: true });
-    expect(fitRail([], 60, 80, 8, false)).toEqual({ visible: 0, more: false });
+    expect(fitRail(ends, 60, 80, 8)).toEqual({ visible: 0, more: true });
+    expect(fitRail([], 60, 80, 8)).toEqual({ visible: 0, more: false });
   });
 });
 
@@ -193,7 +191,9 @@ describe("rail styles", () => {
     const css = await Bun.file("components/graph/graph.module.css").text();
     expect(css).toMatch(/\.branchRail\s*\{[^}]*align-items:\s*center/);
     expect(css).not.toMatch(/\.branchRailList\s*\{[^}]*flex-wrap:\s*wrap/);
-    expect(css).toMatch(/\.branchRailItem\[data-concealed\]\s*\{[^}]*visibility:\s*hidden/);
+    expect(css).toMatch(/\.branchRailItem\[data-concealed\]\s*\{[^}]*position:\s*absolute[^}]*visibility:\s*hidden/);
+    // Wide screens: the strip is content-sized up to a cap.
+    expect(css).toMatch(/\.branchRailList\s*\{[^}]*max-width:\s*var\(--branch-strip-max, 48rem\)/);
     expect(css).toMatch(/\.branchRailMore::after\s*\{[^}]*min-height:\s*var\(--touch-target\)/);
     expect(css).toMatch(/\.branchFinder:popover-open\s*\{[^}]*display:\s*flex/);
     // Finder rows enter from the left with a capped stagger, off for reduced motion.

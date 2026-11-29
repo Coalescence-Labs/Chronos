@@ -15,27 +15,27 @@ export interface RailFit {
 /**
  * Decide how many ranked chips fit on one line.
  *
- * `ends[i]` is the right edge of chip i measured from the strip's left edge.
- * `stripWidth` is the strip's current width, which already excludes the
- * "+N more" control when `moreShown`. Deciding from the full width (strip plus
- * the control) means showing or hiding the control never changes the answer,
- * so a ResizeObserver on the rail can't oscillate.
+ * `ends[i]` is where chip i would end if chips 0..i were laid out in a row
+ * (cumulative natural widths plus gaps). `room` is the rail space left for
+ * the strip plus, when needed, a gap and the "+N more" control; `cap` limits
+ * the strip itself (wide screens stay a compact group). Inputs never depend
+ * on the strip's current width or on whether the control is showing, so a
+ * ResizeObserver on the rail can't oscillate.
  */
 export function fitRail(
   ends: readonly number[],
-  stripWidth: number,
+  room: number,
   moreWidth: number,
   gap: number,
-  moreShown: boolean,
   /** Branches exist beyond the rendered chips, so the control must show. */
   mustShowMore = false,
+  cap = Number.POSITIVE_INFINITY,
 ): RailFit {
   if (ends.length === 0) return { visible: 0, more: mustShowMore };
-  const full = stripWidth + (moreShown ? moreWidth + gap : 0);
   // Half a pixel of slack absorbs subpixel layout.
   const last = ends[ends.length - 1] ?? 0;
-  if (!mustShowMore && last <= full + 0.5) return { visible: ends.length, more: false };
-  const available = full - moreWidth - gap + 0.5;
+  if (!mustShowMore && last <= Math.min(room, cap) + 0.5) return { visible: ends.length, more: false };
+  const available = Math.min(cap, room - moreWidth - gap) + 0.5;
   let visible = 0;
   while (visible < ends.length && (ends[visible] ?? Infinity) <= available) visible++;
   return { visible, more: true };
