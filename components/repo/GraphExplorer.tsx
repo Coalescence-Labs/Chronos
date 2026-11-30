@@ -22,6 +22,7 @@ import {
   AGENT_PRIVATE_CONTROL_LABEL,
   AGENT_PRIVATE_UI_HINT,
 } from "@/lib/agent/public-repo-copy";
+import type { ExactCounts } from "@/lib/ingest/counts";
 import { BranchStatusList } from "./BranchStatusList";
 import { GraphSearch, GraphSearchFinder, SEARCH_LABEL, type GraphSearchDock } from "./GraphSearch";
 import styles from "./repo.module.css";
@@ -60,6 +61,8 @@ export interface GraphExplorerProps {
   defaultBranch?: string;
   /** The source has refs beyond the ones in history. */
   referencesTruncated?: boolean;
+  /** Exact ahead/behind counts on demand (COA-813); absent on the classic loader and /demo. */
+  counts?: ExactCounts;
   /** When true, Agent skips starters/chat (public-only beta). */
   repoPrivate?: boolean;
   status?: ReactNode;
@@ -76,6 +79,7 @@ export function GraphExplorer({
   repo,
   defaultBranch,
   referencesTruncated,
+  counts,
   repoPrivate = false,
   status,
   onNearEnd,
@@ -451,6 +455,7 @@ export function GraphExplorer({
                 history={history}
                 defaultBranch={defaultBranch}
                 coverageIncomplete={referencesTruncated}
+                counts={counts}
                 onJump={(sha, name) => {
                   const sheet = window.matchMedia(SHEET_QUERY).matches;
                   if (sheet) setPanel(null);

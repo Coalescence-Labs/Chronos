@@ -68,6 +68,7 @@ export interface IngestOptions {
     history: RepoHistory,
     meta: {
       defaultBranch: string; private?: boolean; referencesTruncated?: boolean; githubReconnectRequired?: boolean;
+      counts?: ExactCounts; activityDiscovery?: boolean;
     },
   ) => void;
   fetchImpl?: typeof fetch;
@@ -167,8 +168,13 @@ export async function fetchPublicRepoHistory(
     commits: [...initial.history.commits],
     refs: initial.history.refs,
   };
+  const discovery = initial.discovery;
+  const counts = discovery ? new ExactCounts(input, discovery.batch) : undefined;
+  // "Recently active" holds only when a signal answered; otherwise it's the alphabetical page.
+  const activityDiscovery = discovery ? discovery.activity === "ok" || discovery.pulls === "ok" : undefined;
   const meta = {
     defaultBranch,
+    ...(counts ? { counts, activityDiscovery } : {}),
     ...(repoPrivate ? { private: true as const } : { private: false as const }),
     ...(initial.referencesTruncated ? { referencesTruncated: true } : {}),
     ...(initial.githubReconnectRequired ? { githubReconnectRequired: true } : {}),
@@ -203,8 +209,6 @@ export async function fetchPublicRepoHistory(
     return data.nextPage;
   };
 
-  const discovery = initial.discovery;
-  const counts = discovery ? new ExactCounts(input, discovery.batch) : undefined;
   // Activity-first spends its budget on branch tips, so it loads one eager trunk page fewer.
   const initialPages = Math.min(options.initialPages ?? (discovery ? 2 : DEFAULT_INITIAL_PAGES), maxPages);
   const budgetLeft = () => (discovery && !discovery.batch ? ANONYMOUS_LOAD_BUDGET - spent : Infinity);
@@ -375,7 +379,7 @@ export async function fetchPublicRepoHistory(
       ...(initial.githubReconnectRequired ? { githubReconnectRequired: true } : {}),
       loadMore: nextPage !== null && nextPage <= maxPages ? loadMore : undefined,
       ...(interrupted ? { interrupted, resume } : {}),
-      ...(counts ? { counts, activityDiscovery: true } : {}),
+      ...(counts ? { counts, activityDiscovery } : {}),
     };
   }
 

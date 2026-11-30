@@ -271,3 +271,26 @@ test("the panel explains bounded counts only when a row has one", () => {
   expect(html).toContain("ahead unknown");
   expect(html).toContain("1+ behind");
 });
+
+test("exact counts from GitHub replace partial labels, and pending rows say so", async () => {
+  const { ExactCounts } = await import("@/lib/ingest/counts");
+  const partial: RepoHistory = {
+    commits: [commit("m2", ["m1", "x"], 0), commit("feat", ["m1"], 1), commit("old", ["m1"], 2), commit("m1", ["missing"], 3)],
+    refs: [
+      { name: "main", type: "branch", sha: "m2" },
+      { name: "feature/forked", type: "branch", sha: "feat" },
+      { name: "release/old", type: "branch", sha: "old" },
+    ],
+  };
+  const counts = new ExactCounts("acme/widgets", false);
+  counts.record("m2", [{ head: "feat", base: "m2", ahead: 1, behind: 7 }]);
+  const pending = counts.request({ sha: "m2" }, [{ sha: "old" }], {
+    fetchImpl: (() => new Promise<Response>(() => {})) as unknown as typeof fetch,
+  });
+  void pending;
+  const html = renderToStaticMarkup(<BranchStatusList history={partial} counts={counts} onJump={() => {}} />);
+  expect(html).toContain("1 ahead");
+  expect(html).toContain("7 behind");
+  expect(html).toContain("Counting…");
+  expect(html).not.toContain("Counts cover loaded history.");
+});
