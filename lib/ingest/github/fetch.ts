@@ -42,7 +42,7 @@ export interface GitHubRequestAuth {
   reconnectRequired?: boolean;
 }
 
-function githubHeaders(auth?: GitHubRequestAuth): HeadersInit {
+export function githubHeaders(auth?: GitHubRequestAuth): HeadersInit {
   const headers: Record<string, string> = {
     Accept: "application/vnd.github+json",
     "X-GitHub-Api-Version": "2022-11-28",
@@ -123,13 +123,17 @@ export async function fetchCommitPage(
   sha: string,
   page: number,
   auth?: GitHubRequestAuth,
+  perPage: number = COMMITS_PER_PAGE,
 ): Promise<CommitPage> {
   validateCommitPage(page);
+  if (!Number.isInteger(perPage) || perPage < 1 || perPage > COMMITS_PER_PAGE) {
+    throw new IngestError("invalid-input", "Page size must be between 1 and 100.");
+  }
 
   const { owner, repo } = id;
   const url = new URL(`${API_BASE}/repos/${owner}/${repo}/commits`);
   url.searchParams.set("sha", sha);
-  url.searchParams.set("per_page", String(COMMITS_PER_PAGE));
+  url.searchParams.set("per_page", String(perPage));
   url.searchParams.set("page", String(page));
   const response = await githubFetch(url, {
     headers: githubHeaders(auth),

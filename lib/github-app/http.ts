@@ -1,5 +1,22 @@
 import "server-only";
+import { AsyncLocalStorage } from "node:async_hooks";
 import { IngestError } from "@/lib/ingest/errors";
+
+/**
+ * Counts the GitHub requests one route invocation makes (COA-813), so the
+ * response can report its spend and the browser can keep a whole load
+ * inside the shared anonymous budget.
+ */
+const callCounter = new AsyncLocalStorage<{ calls: number }>();
+
+export function countGitHubCalls<T>(run: () => Promise<T>): Promise<T> {
+  return callCounter.run({ calls: 0 }, run);
+}
+
+/** GitHub requests made so far in the current counted invocation, if any. */
+export function githubCallsSoFar(): number | undefined {
+  return callCounter.getStore()?.calls;
+}
 
 const MAX_RESPONSE_BYTES = 5 * 1024 * 1024;
 const REQUEST_TIMEOUT_MS = 12_000;
@@ -19,6 +36,8 @@ export async function githubFetch(input: string | URL, init: RequestInit = {}): 
   try {
     let target = url;
     for (let redirects = 0; redirects <= 3; redirects++) {
+      const counter = callCounter.getStore();
+      if (counter) counter.calls++;
       const response = await fetch(target, { ...init, signal, cache: "no-store", redirect: "manual" });
       if ([301, 302, 307, 308].includes(response.status)) {
         const location = response.headers.get("location");

@@ -1,3 +1,4 @@
+import { githubCallsSoFar } from "@/lib/github-app/http";
 import { INGEST_ERROR_STATUS, IngestError } from "./errors";
 import type { IngestErrorBody } from "./api";
 
@@ -11,8 +12,16 @@ import type { IngestErrorBody } from "./api";
 
 const BASE_HEADERS = { "Cache-Control": "no-store" };
 
+/** Response header carrying how many GitHub requests the route made (COA-813). */
+export const GITHUB_CALLS_HEADER = "X-GitHub-Calls";
+
+function headersWithSpend(extra?: Record<string, string>): Record<string, string> {
+  const calls = githubCallsSoFar();
+  return { ...BASE_HEADERS, ...extra, ...(calls === undefined ? {} : { [GITHUB_CALLS_HEADER]: String(calls) }) };
+}
+
 export function jsonResponse(body: unknown): Response {
-  return Response.json(body, { headers: BASE_HEADERS });
+  return Response.json(body, { headers: headersWithSpend() });
 }
 
 export function errorResponse(error: unknown): Response {
@@ -30,7 +39,7 @@ export function errorResponse(error: unknown): Response {
       }),
     },
   };
-  const headers: Record<string, string> = { ...BASE_HEADERS };
+  const headers: Record<string, string> = headersWithSpend();
   if (ingestError.retryAfterSeconds !== undefined) {
     headers["Retry-After"] = String(ingestError.retryAfterSeconds);
   }
