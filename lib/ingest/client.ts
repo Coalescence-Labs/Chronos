@@ -1,6 +1,10 @@
 import { pruneUnreachable } from "@/lib/graph/reachability";
-import type { CommitNode, RepoHistory } from "@/lib/graph/types";
-import type { CommitsPageResponse, IngestErrorBody, RepoResponse } from "./api";
+import type { CommitNode, Ref, RepoHistory } from "@/lib/graph/types";
+import type {
+  CompareRequest, CompareResponse, CommitsPageResponse, IngestErrorBody, RefsLookupRequest, RefsLookupResponse,
+  RepoDiscovery, RepoResponse,
+} from "./api";
+import { ExactCounts } from "./counts";
 import { IngestError, INGEST_ERROR_STATUS } from "./errors";
 
 /**
@@ -35,6 +39,12 @@ export interface IngestResult {
   interrupted?: IngestInterruption;
   /** Continue an interrupted backfill (remaining eager pages + branch tips). */
   resume?: () => Promise<IngestResult>;
+  /**
+   * Set when the server ran activity-first discovery (COA-813): branches
+   * were chosen by recent activity, and exact counts are available on demand.
+   */
+  counts?: ExactCounts;
+  activityDiscovery?: boolean;
 }
 
 export interface IngestInterruption {
@@ -69,12 +79,55 @@ export const DEFAULT_INITIAL_PAGES = 3;
 /** Side tips fetched so the active-branch rail (≤25) can jump/trace every open tip. */
 export const DEFAULT_MAX_BRANCH_TIPS = 25;
 
-async function getJson<T>(fetchImpl: typeof fetch, url: string, signal?: AbortSignal): Promise<T> {
+/** Activity-first loading (COA-813): GitHub requests one anonymous load may spend in total. */
+export const ANONYMOUS_LOAD_BUDGET = 30;
+/** Commits fetched per branch tip: enough to reach the trunk for most active branches. */
+export const TIP_PAGE_SIZE = 30;
+/** Branches loaded in parallel (each costs one GitHub request; GitHub concurrency stays ≤ 6). */
+const TIP_CONCURRENCY = 6;
+const GITHUB_CALLS_HEADER = "x-github-calls";
+
+/**
+ * Loading order for activity-first discovery: an unmerged `develop` first
+ * (owner decision), then recent activity, then open-PR heads, then the
+ * alphabetical branch page as filler. The branch page's SHA wins when it has
+ * the name, since it was read at the same moment and names a live branch.
+ * Deleted branches and the default branch are skipped.
+ */
+export function rankCandidates(refs: readonly Ref[], discovery: RepoDiscovery, defaultBranch: string): { name: string; sha: string }[] {
+  const live = new Map<string, string>();
+  for (const ref of refs) if (ref.type === "branch" && !live.has(ref.name)) live.set(ref.name, ref.sha);
+  const deleted = new Set(discovery.deleted.filter((name) => !live.has(name)));
+  const seen = new Set([defaultBranch]);
+  const out: { name: string; sha: string }[] = [];
+  const push = (name: string, sha: string) => {
+    if (seen.has(name) || deleted.has(name)) return;
+    seen.add(name);
+    out.push({ name, sha: live.get(name) ?? sha });
+  };
+  const develop = live.get("develop") ?? discovery.candidates.find((c) => c.name === "develop")?.sha;
+  if (develop) push("develop", develop);
+  for (const candidate of discovery.candidates) push(candidate.name, candidate.sha);
+  for (const [name, sha] of live) push(name, sha);
+  return out;
+}
+
+async function getJson<T>(
+  fetchImpl: typeof fetch,
+  url: string,
+  signal?: AbortSignal,
+  onCalls?: (calls: number) => void,
+  payload?: unknown,
+): Promise<T> {
   const deadline = AbortSignal.timeout(25_000);
   const combined = signal ? AbortSignal.any([signal, deadline]) : deadline;
   for (let attempt = 0; ; attempt++) {
     combined.throwIfAborted();
-    const response = await fetchImpl(url, { signal: combined, cache: "no-store" });
+    const response = await fetchImpl(url, payload === undefined
+      ? { signal: combined, cache: "no-store" }
+      : { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload), signal: combined, cache: "no-store" });
+    const calls = Number(response.headers?.get(GITHUB_CALLS_HEADER));
+    if (onCalls && Number.isFinite(calls) && calls > 0) onCalls(calls);
     if (response.ok) return response.json() as Promise<T>;
     const body = (await response.json().catch(() => null)) as IngestErrorBody | null;
     if (body?.error?.code === "auth-refreshing" && attempt < 4) {
@@ -100,7 +153,10 @@ export async function fetchPublicRepoHistory(
   options: IngestOptions = {},
 ): Promise<IngestResult> {
   const fetchImpl = options.fetchImpl ?? fetch;
-  const requestJson = <T>(url: string) => getJson<T>(fetchImpl, url, options.signal);
+  // GitHub requests spent by this load, as reported by our routes (COA-813 budget).
+  let spent = 0;
+  const onCalls = (calls: number) => { spent += calls; };
+  const requestJson = <T>(url: string, body?: unknown) => getJson<T>(fetchImpl, url, options.signal, onCalls, body);
   const maxPages = options.maxPages ?? DEFAULT_MAX_PAGES;
   const repoParam = encodeURIComponent(input);
 
@@ -147,7 +203,11 @@ export async function fetchPublicRepoHistory(
     return data.nextPage;
   };
 
-  const initialPages = Math.min(options.initialPages ?? DEFAULT_INITIAL_PAGES, maxPages);
+  const discovery = initial.discovery;
+  const counts = discovery ? new ExactCounts(input, discovery.batch) : undefined;
+  // Activity-first spends its budget on branch tips, so it loads one eager trunk page fewer.
+  const initialPages = Math.min(options.initialPages ?? (discovery ? 2 : DEFAULT_INITIAL_PAGES), maxPages);
+  const budgetLeft = () => (discovery && !discovery.batch ? ANONYMOUS_LOAD_BUDGET - spent : Infinity);
   const maxBranchTips = options.maxBranchTips ?? DEFAULT_MAX_BRANCH_TIPS;
   // Tips already asked for (loaded or attempted-and-landed) — a resume only
   // spends budget on the ones still missing.
@@ -175,8 +235,12 @@ export async function fetchPublicRepoHistory(
   async function backfill(): Promise<void> {
     interrupted = undefined;
     try {
-      while (nextPage !== null && nextPage <= initialPages) {
+      while (nextPage !== null && nextPage <= initialPages && budgetLeft() > 1) {
         nextPage = await fetchTrunkPage(nextPage);
+      }
+      if (discovery) {
+        await loadActiveTips(discovery);
+        return;
       }
       for (const ref of pendingTips()) {
         const page = await requestJson<CommitsPageResponse>(
@@ -197,6 +261,87 @@ export async function fetchPublicRepoHistory(
         message: cause.message,
         ...(cause.retryAfterSeconds !== undefined ? { retryAfterSeconds: cause.retryAfterSeconds } : {}),
       };
+    }
+  }
+
+  /**
+   * Activity-first tips (COA-813): ranked candidates, loaded in parallel.
+   * With a server token one batched comparison per 25 branches draws them
+   * and seeds exact counts; anonymously each tip is one small commits page,
+   * inside ANONYMOUS_LOAD_BUDGET. Failures fall through to the outer
+   * interruption handling with everything loaded so far kept.
+   */
+  async function loadActiveTips(found: RepoDiscovery): Promise<void> {
+    if (!history.refs.some((ref) => ref.type === "branch" && ref.name === "develop")
+      && !found.candidates.some((c) => c.name === "develop") && defaultBranch !== "develop"
+      && initial.referencesTruncated && budgetLeft() > 1) {
+      const lookup: RefsLookupRequest = { repo: input, names: ["develop"] };
+      const { refs } = await requestJson<RefsLookupResponse>("/api/repo/refs", lookup);
+      const develop = refs.find((ref) => ref.name === "develop" && ref.sha);
+      if (develop?.sha) history.refs = [...history.refs, { name: "develop", type: "branch", sha: develop.sha }];
+    }
+    const ranked = rankCandidates(history.refs, found, defaultBranch);
+    const byName = new Map(history.refs.map((ref, index) => [`${ref.type}:${ref.name}`, index]));
+    const refs = [...history.refs];
+    for (const candidate of ranked) {
+      const index = byName.get(`branch:${candidate.name}`);
+      if (index === undefined) refs.push({ name: candidate.name, type: "branch", sha: candidate.sha });
+    }
+    history.refs = refs;
+    options.onProgress?.(history, meta);
+
+    const loaded = new Set(history.commits.map((commit) => commit.sha));
+    let queue = ranked.filter((candidate) => !fetchedTips.has(candidate.name) && !loaded.has(candidate.sha));
+    let drawn = ranked.filter((candidate) => fetchedTips.has(candidate.name)).length;
+    const trunkTip = history.refs.find((ref) => ref.type === "branch" && ref.name === defaultBranch)?.sha
+      ?? history.refs.find((ref) => ref.type === "head")?.sha;
+
+    if (found.batch && trunkTip && counts) {
+      const retry: typeof queue = [];
+      while (queue.length && drawn < maxBranchTips) {
+        const chunk = queue.splice(0, Math.min(25, maxBranchTips - drawn));
+        const request: CompareRequest = {
+          repo: input, base: { sha: trunkTip, name: defaultBranch }, heads: chunk, withCommits: true,
+        };
+        const { results } = await requestJson<CompareResponse>("/api/repo/compare", request);
+        counts.record(trunkTip, results);
+        results.forEach((result, index) => {
+          const candidate = chunk[index]!;
+          if ("unavailable" in result || !result.commits) { retry.push(candidate); return; }
+          fetchedTips.add(candidate.name);
+          drawn++;
+          if (result.currentHead) {
+            history.refs = history.refs.map((ref) => ref.type === "branch" && ref.name === candidate.name ? { ...ref, sha: result.currentHead! } : ref);
+          }
+          if (result.ahead > 0) merge(result.commits);
+        });
+        options.onProgress?.(history, meta);
+      }
+      queue = retry;
+    }
+
+    while (queue.length && drawn < maxBranchTips) {
+      const have = new Set(history.commits.map((commit) => commit.sha));
+      queue = queue.filter((candidate) => !have.has(candidate.sha));
+      const room = Math.min(TIP_CONCURRENCY, maxBranchTips - drawn, budgetLeft());
+      if (room <= 0 || !queue.length) break;
+      const chunk = queue.splice(0, room);
+      const settled = await Promise.allSettled(chunk.map((candidate) => requestJson<CommitsPageResponse>(
+        `/api/repo/commits?repo=${repoParam}&sha=${candidate.sha}&page=1&per_page=${TIP_PAGE_SIZE}`,
+      )));
+      let failure: unknown;
+      settled.forEach((outcome, index) => {
+        if (outcome.status === "rejected") { failure ??= outcome.reason; return; }
+        fetchedTips.add(chunk[index]!.name);
+        drawn++;
+        merge(outcome.value.commits);
+      });
+      options.onProgress?.(history, meta);
+      if (failure) {
+        // Unfetched candidates go back to the front so a resume continues in rank order.
+        queue = [...chunk.filter((candidate) => !fetchedTips.has(candidate.name)), ...queue];
+        throw failure;
+      }
     }
   }
 
@@ -230,6 +375,7 @@ export async function fetchPublicRepoHistory(
       ...(initial.githubReconnectRequired ? { githubReconnectRequired: true } : {}),
       loadMore: nextPage !== null && nextPage <= maxPages ? loadMore : undefined,
       ...(interrupted ? { interrupted, resume } : {}),
+      ...(counts ? { counts, activityDiscovery: true } : {}),
     };
   }
 
@@ -285,11 +431,17 @@ export async function refreshRepoHistory(
   options: RefreshOptions = {},
 ): Promise<RefreshResult> {
   const fetchImpl = options.fetchImpl ?? fetch;
-  const requestJson = <T>(url: string) => getJson<T>(fetchImpl, url, options.signal);
+  let spent = 0;
+  const onCalls = (calls: number) => { spent += calls; };
+  const requestJson = <T>(url: string, body?: unknown) => getJson<T>(fetchImpl, url, options.signal, onCalls, body);
   const repoParam = encodeURIComponent(input);
 
   const initial = await requestJson<RepoResponse>(`/api/repo?repo=${repoParam}`);
-  const freshRefs = initial.history.refs;
+  const discovery = initial.discovery;
+  const freshRefs = discovery
+    ? await reconcileActivityRefs(input, existing, initial, discovery, requestJson)
+    : initial.history.refs;
+  const budgetLeft = () => (discovery && !discovery.batch ? ANONYMOUS_LOAD_BUDGET - spent : Infinity);
 
   // Happy path: identical refs mean the upstream reachable state is
   // identical too — page 1 from an unmoved tip holds nothing new. One
@@ -324,7 +476,7 @@ export async function refreshRepoHistory(
   const maxPages = options.maxPages ?? DEFAULT_MAX_PAGES;
   const branch = encodeURIComponent(initial.repo.defaultBranch);
   let nextPage = initial.nextPage;
-  while (nextPage !== null && nextPage <= maxPages && dangling()) {
+  while (nextPage !== null && nextPage <= maxPages && dangling() && budgetLeft() > 0) {
     const page = await requestJson<CommitsPageResponse>(
       `/api/repo/commits?repo=${repoParam}&sha=${branch}&page=${nextPage}`,
     );
@@ -341,9 +493,10 @@ export async function refreshRepoHistory(
     )
     .slice(0, options.maxBranchTips ?? DEFAULT_MAX_BRANCH_TIPS);
   for (const ref of missingTips) {
-    const page = await requestJson<CommitsPageResponse>(
-      `/api/repo/commits?repo=${repoParam}&sha=${encodeURIComponent(ref.name)}&page=1`,
-    );
+    if (budgetLeft() <= 0) break;
+    // Activity-first fetches by SHA with a small page; the classic path keeps its by-name page.
+    const target = discovery ? `${ref.sha}&per_page=${TIP_PAGE_SIZE}` : encodeURIComponent(ref.name);
+    const page = await requestJson<CommitsPageResponse>(`/api/repo/commits?repo=${repoParam}&sha=${target}&page=1`);
     record(page.commits);
   }
 
@@ -374,6 +527,59 @@ export async function refreshRepoHistory(
 
   options.onProgress?.(existing);
   return { history: existing, changed: true, added, pruned };
+}
+
+/** Branch lookups one refresh may spend: anonymous sessions share GitHub's 60/hr budget. */
+const ANONYMOUS_REF_CHECKS = 10;
+
+/**
+ * Activity-first refresh refs (COA-813). The fresh response only sees
+ * recent activity plus one alphabetical page, so a branch missing from it
+ * isn't evidence of deletion. A previously loaded branch is dropped only
+ * when GitHub confirms it: a deletion event, absence from a complete branch
+ * list, or a qualified lookup that finds nothing. Otherwise it's kept, at
+ * the SHA a lookup returns or, past the lookup budget, at its last known SHA.
+ */
+export async function reconcileActivityRefs(
+  input: string,
+  existing: RepoHistory,
+  initial: RepoResponse,
+  discovery: RepoDiscovery,
+  requestJson: <T>(url: string, body?: unknown) => Promise<T>,
+): Promise<Ref[]> {
+  const defaultBranch = initial.repo.defaultBranch;
+  const refs = [...initial.history.refs];
+  const names = new Set(refs.filter((ref) => ref.type === "branch").map((ref) => ref.name));
+  for (const candidate of rankCandidates(initial.history.refs, discovery, defaultBranch)) {
+    if (!names.has(candidate.name)) {
+      names.add(candidate.name);
+      refs.push({ name: candidate.name, type: "branch", sha: candidate.sha });
+    }
+  }
+  const deleted = new Set(discovery.deleted);
+  const complete = !initial.referencesTruncated;
+  const missing = existing.refs.filter((ref) =>
+    ref.type === "branch" && ref.name !== defaultBranch && !names.has(ref.name) && !deleted.has(ref.name));
+  if (!missing.length || complete) return refs;
+
+  const loaded = new Map(existing.commits.map((commit) => [commit.sha, Date.parse(commit.date) || 0]));
+  const ordered = [...missing].sort((a, b) =>
+    Number(loaded.has(b.sha)) - Number(loaded.has(a.sha)) || (loaded.get(b.sha) ?? 0) - (loaded.get(a.sha) ?? 0));
+  const checks = ordered.slice(0, discovery.batch ? 25 : ANONYMOUS_REF_CHECKS);
+  let answers = new Map<string, string | null>();
+  try {
+    const lookup: RefsLookupRequest = { repo: input, names: checks.map((ref) => ref.name) };
+    const { refs: found } = await requestJson<RefsLookupResponse>("/api/repo/refs", lookup);
+    answers = new Map(found.map((ref) => [ref.name, ref.sha]));
+  } catch {
+    // Couldn't check: keep every previously loaded branch where it was.
+  }
+  for (const ref of missing) {
+    const answer = answers.get(ref.name);
+    if (answer === null) continue; // confirmed deleted
+    refs.push({ name: ref.name, type: "branch", sha: answer ?? ref.sha });
+  }
+  return refs;
 }
 
 /** Refs differ if the set of (name → sha) bindings isn't identical. */
