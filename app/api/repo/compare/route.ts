@@ -2,7 +2,7 @@ import type { CompareRequest, CompareResponse, CompareResult } from "@/lib/inges
 import { readJsonBody } from "@/lib/ingest/body";
 import { IngestError } from "@/lib/ingest/errors";
 import { githubAuthForRequest, verifiedRepoMeta } from "@/lib/ingest/github/auth";
-import { BRANCH_NAME, MAX_BATCH, SHA, compareBatch, compareCountsMany } from "@/lib/ingest/github/compare";
+import { MAX_BATCH, SHA, compareBatch, compareCountsMany, isBranchName } from "@/lib/ingest/github/compare";
 import { parseRepoInput } from "@/lib/ingest/github/parse";
 import { errorResponse, jsonResponse } from "@/lib/ingest/respond";
 import { countGitHubCalls } from "@/lib/github-app/http";
@@ -20,17 +20,25 @@ export function POST(request: Request): Promise<Response> {
   return countGitHubCalls(() => handle(request));
 }
 
+/**
+ * SHAs are mandatory and strict. A name only enables the batched path, so an
+ * unusable one is dropped (that head is counted by SHA) instead of failing
+ * the whole request.
+ */
 function parse(body: unknown): CompareRequest {
   const input = body as Partial<CompareRequest> | null;
-  const validName = (name: unknown) => name === undefined || (typeof name === "string" && BRANCH_NAME.test(name));
-  const validRef = (ref: unknown): ref is { sha: string; name?: string } =>
-    typeof ref === "object" && ref !== null && typeof (ref as { sha?: unknown }).sha === "string"
-    && SHA.test((ref as { sha: string }).sha) && validName((ref as { name?: unknown }).name);
-  if (!input || typeof input.repo !== "string" || !validRef(input.base) || !Array.isArray(input.heads)
-    || input.heads.length === 0 || input.heads.length > MAX_BATCH || !input.heads.every(validRef)) {
+  const ref = (value: unknown): { sha: string; name?: string } | null => {
+    const candidate = value as { sha?: unknown; name?: unknown } | null;
+    if (typeof candidate !== "object" || candidate === null || typeof candidate.sha !== "string" || !SHA.test(candidate.sha)) return null;
+    return isBranchName(candidate.name) ? { sha: candidate.sha, name: candidate.name } : { sha: candidate.sha };
+  };
+  const base = ref(input?.base);
+  const heads = Array.isArray(input?.heads) ? input.heads.map(ref) : [];
+  if (!input || typeof input.repo !== "string" || !base || heads.length === 0 || heads.length > MAX_BATCH
+    || heads.some((head) => head === null)) {
     throw new IngestError("invalid-input", "Invalid comparison request.");
   }
-  return { repo: input.repo, base: input.base, heads: input.heads, withCommits: input.withCommits === true };
+  return { repo: input.repo, base, heads: heads as { sha: string; name?: string }[], withCommits: input.withCommits === true };
 }
 
 async function handle(request: Request): Promise<Response> {
@@ -39,19 +47,21 @@ async function handle(request: Request): Promise<Response> {
     const id = parseRepoInput(input.repo);
     const auth = await githubAuthForRequest(id, request);
     if (auth.accessToken) await verifiedRepoMeta(id, auth);
-    const heads = input.heads.map((head) => head.sha);
-    let results: CompareResult[] | null = null;
-    const named = input.base.name !== undefined && input.heads.every((head) => head.name !== undefined);
-    if (auth.accessToken && named) {
+    // Named heads can share one GraphQL query (token only); the rest are counted by SHA over REST.
+    const batched = new Map<string, CompareResult>();
+    const named = input.heads.filter((head): head is { sha: string; name: string } => head.name !== undefined);
+    if (auth.accessToken && input.base.name !== undefined && named.length) {
       try {
-        results = await compareBatch(id, { sha: input.base.sha, name: input.base.name! },
-          input.heads.map((head) => ({ sha: head.sha, name: head.name! })), input.withCommits === true, auth);
+        const answers = await compareBatch(id, { sha: input.base.sha, name: input.base.name }, named, input.withCommits === true, auth);
+        answers.forEach((answer) => batched.set(answer.head, answer));
       } catch (error) {
         if (error instanceof IngestError && error.code === "rate-limited") throw error;
-        results = null; // fall back to REST counts
+        // fall back to REST counts for every head
       }
     }
-    results ??= await compareCountsMany(id, input.base.sha, heads, auth);
+    const rest = input.heads.filter((head) => !batched.has(head.sha)).map((head) => head.sha);
+    const counted = new Map((await compareCountsMany(id, input.base.sha, rest, auth)).map((result) => [result.head, result]));
+    const results: CompareResult[] = input.heads.map((head) => batched.get(head.sha) ?? counted.get(head.sha)!);
     const body: CompareResponse = { results };
     return jsonResponse(body);
   } catch (error) {

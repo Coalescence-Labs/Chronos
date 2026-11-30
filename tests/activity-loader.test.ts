@@ -32,7 +32,7 @@ interface Bff {
 }
 
 /** A BFF stand-in that reports each route's GitHub spend like the real one. */
-function bff(initial: RepoResponse, handlers: { refs?: (body: RefsLookupRequest) => unknown; compare?: (body: CompareRequest) => unknown } = {}): Bff {
+function bff(initial: RepoResponse, handlers: { refs?: (body: RefsLookupRequest) => unknown; compare?: (body: CompareRequest) => unknown; repoCost?: number } = {}): Bff {
   const calls: Bff["calls"] = [];
   let spent = 0;
   let inFlight = 0;
@@ -49,7 +49,7 @@ function bff(initial: RepoResponse, handlers: { refs?: (body: RefsLookupRequest)
       spent += github;
       return Response.json(json, { headers: { "X-GitHub-Calls": String(github) } });
     };
-    if (url.pathname === "/api/repo") return reply(initial, 5);
+    if (url.pathname === "/api/repo") return reply(initial, handlers.repoCost ?? 5);
     if (url.pathname === "/api/repo/refs") return reply(handlers.refs?.(body) ?? { refs: [] }, (body as RefsLookupRequest).names.length);
     if (url.pathname === "/api/repo/compare") return reply(handlers.compare?.(body) ?? { results: [] }, 1);
     const target = url.searchParams.get("sha")!;
@@ -189,5 +189,37 @@ describe("exact count store", () => {
     await store.request({ sha: sha("base") }, heads, { fetchImpl });
     expect(seen).toHaveLength(1);
     expect(versions.length).toBeGreaterThan(1);
+  });
+});
+
+describe("activity-first refresh order", () => {
+  const alphabetical = Array.from({ length: 30 }, (_, i) => ({ name: `aaa-${String(i).padStart(2, "0")}`, type: "branch" as const, sha: sha(`aaa-${i}`) }));
+  const before = (): RepoHistory => ({
+    commits: [node("t3", ["t2"]), node("t2", ["t1"]), { ...node("b1"), sha: sha("busy-1"), parents: [sha("t2")] }],
+    refs: [{ name: "HEAD", type: "head", sha: sha("t3") }, { name: "main", type: "branch", sha: sha("t3") }, { name: "busy", type: "branch", sha: sha("busy-1") }],
+  });
+  const fresh = () => {
+    const found = discovery(["new-one"]);
+    return initialResponse(found, [...alphabetical, { name: "busy", type: "branch", sha: sha("busy-2") }]);
+  };
+
+  test("moved on-screen branches first, then new candidates, before any alphabetical filler", async () => {
+    const mock = bff(fresh());
+    const history = before();
+    await refreshRepoHistory("acme/big", history, { fetchImpl: mock.fetchImpl });
+    const tips = mock.calls.filter((c) => c.path.includes("per_page=30")).map((c) => new URL(c.path, "http://x").searchParams.get("sha"));
+    expect(tips[0]).toBe(sha("busy-2"));
+    expect(tips[1]).toBe(sha("tip-new-one"));
+    expect(history.refs.find((ref) => ref.name === "busy")!.sha).toBe(sha("busy-2"));
+    expect(history.commits.some((c) => c.sha === sha("busy-2"))).toBe(true);
+  });
+
+  test("a moved branch the budget can't reach keeps its last drawn tip", async () => {
+    const mock = bff(fresh(), { repoCost: ANONYMOUS_LOAD_BUDGET });
+    const history = before();
+    await refreshRepoHistory("acme/big", history, { fetchImpl: mock.fetchImpl });
+    expect(mock.calls.some((c) => c.path.includes("per_page=30"))).toBe(false);
+    expect(history.refs.find((ref) => ref.name === "busy")!.sha).toBe(sha("busy-1"));
+    expect(history.commits.some((c) => c.sha === sha("busy-1"))).toBe(true);
   });
 });

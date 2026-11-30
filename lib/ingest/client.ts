@@ -491,11 +491,12 @@ export async function refreshRepoHistory(
   // A tip that moved beyond the fetched pages is a ref with no loaded
   // commit — fetch one page each so it anchors to a real node, mirroring
   // the initial ingest posture (deeper parents render as open edges).
-  const missingTips = freshRefs
-    .filter(
-      (ref) => ref.type === "branch" && !known.has(ref.sha) && !fetchedShas.has(ref.sha),
-    )
-    .slice(0, options.maxBranchTips ?? DEFAULT_MAX_BRANCH_TIPS);
+  const maxTips = options.maxBranchTips ?? DEFAULT_MAX_BRANCH_TIPS;
+  const unloaded = freshRefs.filter(
+    (ref) => ref.type === "branch" && !known.has(ref.sha) && !fetchedShas.has(ref.sha),
+  );
+  const missingTips = (discovery ? refreshTipOrder(existing, unloaded, initial, discovery, maxTips) : unloaded)
+    .slice(0, maxTips);
   for (const ref of missingTips) {
     if (budgetLeft() <= 0) break;
     // Activity-first fetches by SHA with a small page; the classic path keeps its by-name page.
@@ -504,11 +505,20 @@ export async function refreshRepoHistory(
     record(page.commits);
   }
 
+  // Activity-first: a drawn branch whose new tip didn't fit the budget keeps
+  // its last drawn tip until the next refresh, rather than vanishing.
+  let reconciledRefs = freshRefs;
+  if (discovery) {
+    const drawn = new Map(existing.refs.filter((ref) => ref.type === "branch" && known.has(ref.sha)).map((ref) => [ref.name, ref.sha]));
+    reconciledRefs = freshRefs.map((ref) => ref.type === "branch" && !known.has(ref.sha) && !fetchedShas.has(ref.sha) && drawn.has(ref.name)
+      ? { ...ref, sha: drawn.get(ref.name)! } : ref);
+  }
+
   // Reconcile: fresh refs decide reachability; whatever they can't reach is
   // gone upstream (or never existed there) and goes here too.
   const { history: reconciled, pruned } = pruneUnreachable({
     commits: [...existing.commits, ...fetched],
-    refs: freshRefs,
+    refs: reconciledRefs,
   });
 
   // Restore the model contract's newest-first order (stable, so equal
@@ -527,10 +537,31 @@ export async function refreshRepoHistory(
   // cursor and the rendered history coherent.
   existing.commits.length = 0;
   existing.commits.push(...commits);
-  existing.refs = freshRefs;
+  existing.refs = reconciledRefs;
 
   options.onProgress?.(existing);
   return { history: existing, changed: true, added, pruned };
+}
+
+/**
+ * Activity-first refresh order (COA-813): drawn branches that moved come
+ * first, so a live branch never loses its line; then newly discovered
+ * branches in rank order; the alphabetical page only fills while fewer than
+ * `maxTips` branches are drawn.
+ */
+export function refreshTipOrder(existing: RepoHistory, unloaded: readonly Ref[], initial: RepoResponse, discovery: RepoDiscovery, maxTips: number): Ref[] {
+  const defaultBranch = initial.repo.defaultBranch;
+  const loaded = new Set(existing.commits.map((commit) => commit.sha));
+  const drawnBefore = new Set(existing.refs
+    .filter((ref) => ref.type === "branch" && ref.name !== defaultBranch && loaded.has(ref.sha)).map((ref) => ref.name));
+  const rank = new Map(rankCandidates(initial.history.refs, discovery, defaultBranch).map((candidate, index) => [candidate.name, index]));
+  const discovered = new Set([...discovery.candidates.map((candidate) => candidate.name), "develop"]);
+  const moved = unloaded.filter((ref) => drawnBefore.has(ref.name));
+  const fresh = unloaded.filter((ref) => !drawnBefore.has(ref.name) && discovered.has(ref.name))
+    .sort((a, b) => (rank.get(a.name) ?? Infinity) - (rank.get(b.name) ?? Infinity));
+  const room = Math.max(0, maxTips - drawnBefore.size - fresh.length);
+  const filler = unloaded.filter((ref) => !drawnBefore.has(ref.name) && !discovered.has(ref.name)).slice(0, room);
+  return [...moved, ...fresh, ...filler];
 }
 
 /** Branch lookups one refresh may spend: anonymous sessions share GitHub's 60/hr budget. */

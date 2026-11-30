@@ -2,7 +2,7 @@ import type { RefsLookupRequest, RefsLookupResponse } from "@/lib/ingest/api";
 import { readJsonBody } from "@/lib/ingest/body";
 import { IngestError } from "@/lib/ingest/errors";
 import { githubAuthForRequest, verifiedRepoMeta } from "@/lib/ingest/github/auth";
-import { BRANCH_NAME, MAX_BATCH, lookupHeads } from "@/lib/ingest/github/compare";
+import { MAX_BATCH, isBranchName, lookupHeads } from "@/lib/ingest/github/compare";
 import { parseRepoInput } from "@/lib/ingest/github/parse";
 import { errorResponse, jsonResponse } from "@/lib/ingest/respond";
 import { countGitHubCalls } from "@/lib/github-app/http";
@@ -23,13 +23,15 @@ async function handle(request: Request): Promise<Response> {
   try {
     const input = (await readJsonBody(request)) as Partial<RefsLookupRequest> | null;
     if (!input || typeof input.repo !== "string" || !Array.isArray(input.names) || input.names.length === 0
-      || input.names.length > MAX_BATCH || !input.names.every((name) => typeof name === "string" && BRANCH_NAME.test(name))) {
+      || input.names.length > MAX_BATCH) {
       throw new IngestError("invalid-input", "Invalid branch lookup.");
     }
+    // A name git wouldn't accept can't be looked up; it's left unanswered ("couldn't check"), not rejected.
+    const names = [...new Set(input.names.filter(isBranchName))];
     const id = parseRepoInput(input.repo);
     const auth = await githubAuthForRequest(id, request);
-    if (auth.accessToken) await verifiedRepoMeta(id, auth);
-    const body: RefsLookupResponse = { refs: await lookupHeads(id, [...new Set(input.names)], auth) };
+    if (names.length && auth.accessToken) await verifiedRepoMeta(id, auth);
+    const body: RefsLookupResponse = { refs: names.length ? await lookupHeads(id, names, auth) : [] };
     return jsonResponse(body);
   } catch (error) {
     return errorResponse(error);

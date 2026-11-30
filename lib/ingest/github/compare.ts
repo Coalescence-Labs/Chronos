@@ -19,8 +19,21 @@ import type { RepoId } from "./parse";
 
 const API_BASE = "https://api.github.com";
 export const SHA = /^[0-9a-f]{40}$/;
-/** A git branch name: no whitespace, no `..`, no leading or trailing slash. */
-export const BRANCH_NAME = /^(?!\/)(?!.*\.\.)(?!.*\/$)[\w./@+-]{1,255}$/;
+/**
+ * Git's ref-format rules for a branch name (git check-ref-format): any
+ * printable character except space and `~^:?*[\`; no `..`, `@{`, `//`,
+ * leading or trailing `/`, trailing `.`, `.lock` suffix or `.`-led component.
+ * Names like `fix/#141405` are valid. They travel only as GraphQL variables
+ * or encoded path segments, never as query text.
+ */
+export function isBranchName(name: unknown): name is string {
+  if (typeof name !== "string" || name.length === 0 || name.length > 255) return false;
+  // eslint-disable-next-line no-control-regex
+  if (/[\x00-\x20\x7f~^:?*[\\]/.test(name)) return false;
+  if (name.includes("..") || name.includes("@{") || name.includes("//") || name === "@") return false;
+  if (name.startsWith("/") || name.endsWith("/") || name.endsWith(".") || name.endsWith(".lock")) return false;
+  return name.split("/").every((part) => part.length > 0 && !part.startsWith("."));
+}
 export const MAX_BATCH = 25;
 const CONCURRENCY = 6;
 /** Recent commits per branch returned with a batched comparison, so the graph can draw it. */

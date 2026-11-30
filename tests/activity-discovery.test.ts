@@ -3,7 +3,7 @@ import { GET as getRepo } from "@/app/api/repo/route";
 import { POST as postCompare } from "@/app/api/repo/compare/route";
 import { POST as postRefs } from "@/app/api/repo/refs/route";
 import type { CompareResponse, RefsLookupResponse, RepoResponse } from "@/lib/ingest/api";
-import { compareBatch, lookupHeads } from "@/lib/ingest/github/compare";
+import { compareBatch, isBranchName, lookupHeads } from "@/lib/ingest/github/compare";
 import { pullCandidates, reduceActivity } from "@/lib/ingest/github/discovery";
 import { githubJson, smallRepoHandler } from "./fixtures/github";
 
@@ -149,8 +149,28 @@ describe("POST /api/repo/compare", () => {
     expect((await postCompare(compareRequest(ok, "text/plain"))).status).toBe(400);
     expect((await postCompare(compareRequest({ ...ok, heads: [{ sha: "main" }] }))).status).toBe(400);
     expect((await postCompare(compareRequest({ ...ok, heads: Array.from({ length: 26 }, (_, i) => ({ sha: sha(i) })) }))).status).toBe(400);
-    expect((await postCompare(compareRequest({ ...ok, heads: [{ sha: sha(2), name: "../etc" }] }))).status).toBe(400);
     expect(seen).toHaveLength(0);
+  });
+
+  test("a name git wouldn't accept only drops that head to a by-SHA count", async () => {
+    mock(({ url }) => {
+      expect(url.pathname).toContain(`${sha(1)}...${sha(2)}`);
+      return githubJson({ ahead_by: 1, behind_by: 0, commits: [] });
+    });
+    const response = await postCompare(compareRequest({ repo: "acme/widgets", base: { sha: sha(1), name: "main" }, heads: [{ sha: sha(2), name: "../etc" }] }));
+    expect(response.status).toBe(200);
+    expect(((await response.json()) as CompareResponse).results).toEqual([{ head: sha(2), base: sha(1), ahead: 1, behind: 0 }]);
+  });
+});
+
+describe("branch names follow git's ref-format rules", () => {
+  test("accepts real names with # , and non-ASCII; rejects what git rejects", () => {
+    for (const name of ["fix/#141405", "anthonykim1/testupstrea,por", "effect/split#2", "feature/ü", "release-1.37", "a/b.c"]) {
+      expect(isBranchName(name)).toBe(true);
+    }
+    for (const name of ["a b", "a..b", "/a", "a/", "a.lock", "a/.b", "a~1", "a^", "a:b", "a?", "a*", "a[", "a\\b", "@", "a@{1}", "a//b", "x.", ""]) {
+      expect(isBranchName(name)).toBe(false);
+    }
   });
 });
 
@@ -190,12 +210,14 @@ describe("branch lookups for refresh", () => {
     expect(refs).toEqual([{ name: "feature/live", sha: sha(3) }, { name: "gone", sha: null }]);
   });
 
-  test("the refs route validates names", async () => {
+  test("the refs route leaves names git wouldn't accept unanswered", async () => {
     mock(() => githubJson({}));
     const request = new Request("http://localhost/api/repo/refs", {
       method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ repo: "acme/widgets", names: ["a b"] }),
     });
-    expect((await postRefs(request)).status).toBe(400);
+    const unchecked = await postRefs(request);
+    expect(unchecked.status).toBe(200);
+    expect(((await unchecked.json()) as RefsLookupResponse).refs).toEqual([]);
     const valid = new Request("http://localhost/api/repo/refs", {
       method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ repo: "acme/widgets", names: ["dev"] }),
     });
