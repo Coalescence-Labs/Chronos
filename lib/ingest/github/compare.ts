@@ -28,7 +28,6 @@ export const SHA = /^[0-9a-f]{40}$/;
  */
 export function isBranchName(name: unknown): name is string {
   if (typeof name !== "string" || name.length === 0 || name.length > 255) return false;
-  // eslint-disable-next-line no-control-regex
   if (/[\x00-\x20\x7f~^:?*[\\]/.test(name)) return false;
   if (name.includes("..") || name.includes("@{") || name.includes("//") || name === "@") return false;
   if (name.startsWith("/") || name.endsWith("/") || name.endsWith(".") || name.endsWith(".lock")) return false;
