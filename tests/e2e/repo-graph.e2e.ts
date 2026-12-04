@@ -109,6 +109,50 @@ test("keyboard: arrows drive selection, Escape clears", async ({ page, isMobile 
   await expect(page.getByRole("complementary")).toBeHidden();
 });
 
+test("inspector opens GitHub refs in a new tab (COA-843)", async ({ page, context, isMobile }) => {
+  const name = "release/v1#final+rc";
+  await page.route("**/api/repo?**", (route) => route.fulfill({
+    json: {
+      ...repoResponse,
+      history: {
+        ...repoResponse.history,
+        refs: [
+          ...repoResponse.history.refs,
+          { name, type: "branch", sha: "c5" },
+          { name, type: "tag", sha: "c5" },
+        ],
+      },
+    },
+  }));
+
+  const base = "https://github.com/acme/widgets/tree/";
+  const branchUrl = `${base}refs%2Fheads%2Frelease%2Fv1%23final%2Brc`;
+  const tagUrl = `${base}refs%2Ftags%2Frelease%2Fv1%23final%2Brc`;
+  await context.route("https://github.com/acme/widgets/tree/**", (route) => {
+    expect(route.request().headers()).not.toHaveProperty("referer");
+    return route.fulfill({ body: "GitHub ref" });
+  });
+
+  await page.goto("/repo/acme/widgets");
+  const message = page.getByText("Merge feature into main", { exact: true });
+  if (isMobile) await message.tap();
+  else await message.click();
+
+  const inspector = page.getByRole("complementary", { name: /Commit c5/ });
+  const branch = inspector.getByRole("link", { name: `${name} (branch) on GitHub, opens in a new tab` });
+  const tag = inspector.getByRole("link", { name: `${name} (tag) on GitHub, opens in a new tab` });
+  await expect(branch).toHaveAttribute("href", branchUrl);
+  await expect(tag).toHaveAttribute("href", tagUrl);
+  await expect(tag).toHaveCSS("text-decoration-line", "none");
+
+  const popupPromise = page.waitForEvent("popup");
+  if (isMobile) await tag.tap();
+  else await tag.press("Enter");
+  const popup = await popupPromise;
+  await expect(popup).toHaveURL(tagUrl);
+  await expect(inspector).toBeVisible();
+});
+
 test("keyboard: Tab reaches trace controls and Space traces the active commit", async ({ page, isMobile }) => {
   test.skip(isMobile, "keyboard navigation is the laptop posture");
   await page.goto("/demo");
@@ -294,13 +338,15 @@ test("a failed loadMore re-arms and succeeds on the next scroll (COA-92)", async
 
 test("refresh re-syncs a moved branch tip in place (COA-100)", async ({ page, isMobile }) => {
   let repoCalls = 0;
+  const pendingRefresh = Promise.withResolvers<void>();
   await page.unroute("**/api/repo**");
-  await page.route("**/api/repo**", (route) => {
+  await page.route("**/api/repo**", async (route) => {
     const url = new URL(route.request().url());
     if (url.pathname === "/api/repo") {
       repoCalls++;
       // First load: 5 commits, main@c5. After refresh: main advanced to c6.
       if (repoCalls === 1) return route.fulfill({ json: repoResponse });
+      await pendingRefresh.promise;
       return route.fulfill({
         json: {
           repo: { owner: "acme", repo: "widgets", defaultBranch: "main" },
@@ -324,8 +370,15 @@ test("refresh re-syncs a moved branch tip in place (COA-100)", async ({ page, is
   await expect(page.getByText("5 commits")).toBeVisible();
 
   const refresh = page.getByRole("button", { name: /Refresh/ });
-  if (isMobile) await refresh.tap();
-  else await refresh.click();
+  try {
+    if (isMobile) await refresh.tap();
+    else await refresh.click();
+    await expect(refresh).toHaveAttribute("aria-busy", "true");
+    await expect(page.getByText("5 commits", { exact: true })).toBeVisible();
+    await expect(graphOf(page)).toBeVisible();
+  } finally {
+    pendingRefresh.resolve();
+  }
 
   // The new tip merges into the existing view: count grows, commit renders.
   await expect(page.getByRole("listbox", { name: /6 commits/ })).toBeVisible();

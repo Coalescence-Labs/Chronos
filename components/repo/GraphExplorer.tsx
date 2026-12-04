@@ -57,6 +57,8 @@ export interface GraphExplorerProps {
   history: RepoHistory;
   owner: string;
   repo: string;
+  /** Only GitHub-backed history has browsable refs. */
+  linkGitHubRefs?: boolean;
   /** GitHub/API default branch when known (COA-211); Glance falls back to heuristic. */
   defaultBranch?: string;
   /** The source has refs beyond the ones in history. */
@@ -77,6 +79,7 @@ export function GraphExplorer({
   history,
   owner,
   repo,
+  linkGitHubRefs = false,
   defaultBranch,
   referencesTruncated,
   counts,
@@ -485,7 +488,42 @@ export function GraphExplorer({
                 {selectedRefs.length > 0 && (
                   <>
                     <dt>Refs</dt>
-                    <dd>{selectedRefs.map((ref) => ref.name).join(", ")}</dd>
+                    {linkGitHubRefs ? (
+                      <dd className={styles.refLinks}>
+                        {selectedRefs.map(({ name, type }) => {
+                          const namespace = type === "tag" ? "tags" : "heads";
+                          const ref = encodeURIComponent(`refs/${namespace}/${name}`);
+                          return (
+                            <a
+                              key={ref}
+                              className={styles.refLink}
+                              href={`https://github.com/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/tree/${ref}`}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              aria-label={`${name} (${type}) on GitHub, opens in a new tab`}
+                              title="Open on GitHub (new tab)"
+                            >
+                              <span>{name}</span>
+                              <svg
+                                width="12"
+                                height="12"
+                                viewBox="0 0 16 16"
+                                fill="none"
+                                stroke="currentColor"
+                                strokeWidth="1.5"
+                                strokeLinecap="round"
+                                strokeLinejoin="round"
+                                aria-hidden="true"
+                              >
+                                <path d="M4 12l8-8M5 4h7v7" />
+                              </svg>
+                            </a>
+                          );
+                        })}
+                      </dd>
+                    ) : (
+                      <dd>{selectedRefs.map((ref) => ref.name).join(", ")}</dd>
+                    )}
                   </>
                 )}
               </dl>
