@@ -17,6 +17,7 @@
 | Broader AI jobs (branch summaries as separate product, etc.) | **Open** (#4 remainder) | ARCHITECTURE #4 |
 | **Agent UX / generative UI** — concept **A** (glass dock + graph lens) ratified for prototype; directions B–E still open | **Partial** — A + gen-UI registry building block | This doc §Gen-UI; §Open |
 | **Gateway** — Vercel AI Gateway | **Decided (beta)** | This doc §Stack |
+| **ChatGPT plan usage in hosted Chronos** | **Pending hosted partner access and privacy review** | [COA-812 readiness notes](CHATGPT-PLAN-USAGE.md) |
 | **Models** — Claude Sonnet 5.5 (answers) + Haiku 5.5 (Jev) | **Decided (beta)** — live Gateway slugs | `lib/agent/models.ts` |
 | **Written ZDR** for production / private-repo Agent | **Open** (#5) | ARCHITECTURE #5; PRIVACY |
 | **Beta privacy carve-out** — public repos only; no written ZDR until ZDR is on file | **Decided (beta)** | PRIVACY Agent section |
