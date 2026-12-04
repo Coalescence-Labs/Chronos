@@ -3,6 +3,8 @@ import { githubAuthForRequest, verifiedRepoMeta } from "@/lib/ingest/github/auth
 import { fetchCommitPage, fetchRefs } from "@/lib/ingest/github/fetch";
 import { parseRepoInput } from "@/lib/ingest/github/parse";
 import { errorResponse, jsonResponse } from "@/lib/ingest/respond";
+import { activityLoadingEnabled, discoverBranches } from "@/lib/ingest/github/discovery";
+import { countGitHubCalls } from "@/lib/github-app/http";
 
 /**
  * BFF proxy entry point (decisions #3 + #7): resolves a repo URL to the
@@ -16,16 +18,23 @@ import { errorResponse, jsonResponse } from "@/lib/ingest/respond";
  * GET /api/repo?repo=<url or owner/repo>
  * → refs + the first commit page of the default branch; the client backfills
  *   further pages via /api/repo/commits so huge histories never block here.
+ *   With CHRONOS_ACTIVITY_LOADING=1 it also returns `discovery`: recently
+ *   active branches from GitHub's activity feed (COA-813).
  */
-export async function GET(request: Request): Promise<Response> {
+export function GET(request: Request): Promise<Response> {
+  return countGitHubCalls(() => handle(request));
+}
+
+async function handle(request: Request): Promise<Response> {
   const { searchParams } = new URL(request.url);
   try {
     const id = parseRepoInput(searchParams.get("repo") ?? "");
     const auth = await githubAuthForRequest(id, request);
     const meta = await verifiedRepoMeta(id, auth);
-    const [referencePage, firstPage] = await Promise.all([
+    const [referencePage, firstPage, discovery] = await Promise.all([
       fetchRefs(id, auth),
       fetchCommitPage(id, meta.defaultBranch, 1, auth),
+      activityLoadingEnabled() ? discoverBranches(id, meta.defaultBranch, auth) : undefined,
     ]);
 
     const tip = firstPage.commits[0];
@@ -42,6 +51,7 @@ export async function GET(request: Request): Promise<Response> {
       nextPage: firstPage.hasMore ? 2 : null,
       ...(referencePage.truncated ? { referencesTruncated: true } : {}),
       ...(auth.reconnectRequired ? { githubReconnectRequired: true } : {}),
+      ...(discovery ? { discovery } : {}),
     };
     return jsonResponse(body);
   } catch (error) {

@@ -1,0 +1,28 @@
+# Chronos accessibility audit
+
+[COA-87](https://ergon.coalescencelabs.app/issue/COA-87) and [COA-88](https://ergon.coalescencelabs.app/issue/COA-88)
+
+The audit covers the public landing and repo input, `/demo`, the live graph with mocked repository data, the commit inspector, and the appearance and graph controls. It uses source inspection, token contrast calculations and Playwright coverage on phone and laptop, with [WCAG 2.2 AA](https://www.w3.org/TR/WCAG22/) as the reference. Screen reader announcements, browser zoom and the signed-in account menu need hands-on verification.
+
+## Findings and follow-ups
+
+| Priority | Surface | Finding and remediation | Verification |
+| --- | --- | --- | --- |
+| High | Graph keyboard and screen reader navigation | Branch trace buttons were nested inside listbox options. A selection scrolled outside the render window could also leave the listbox pointing to a missing option. The graph now renders trace controls alongside the listbox and references mounted options. Merge rows include a text cue for their hollow SVG node. [Listbox guidance](https://www.w3.org/WAI/ARIA/apg/patterns/listbox/) | Tab from the graph to a branch control, activate it, and use End and Home across the render window. Check the active descendant refers to an existing option. The axe scan now checks nested interactions. |
+| High | Graph metadata and home repo input | `--fg-subtle` against `--bg-elevated` gives 3.87:1 in dark mode and 3.39:1 in light mode. That pair is used by compact commit metadata and the repo input placeholder. The graph also dims off-branch rows with 40% opacity, which gives roughly 3.38:1 and 2.15:1 for normal row text on the solid graph surface. Use a text token with at least 4.5:1 for normal-size text and dim decoration independently from text. [Contrast minimum](https://www.w3.org/TR/WCAG22/#contrast-minimum) | Check default, hover, selected and traced rows and the empty input in both themes. Sample the rendered colors where backgrounds or opacity are composited. The axe suite leaves contrast to this check. |
+| High | Agent context from the graph | The graph offers dragging a commit or branch into Agent. The graph controls have no equivalent command to attach that same context directly. Add an action in the commit or branch details for the active item. [Keyboard](https://www.w3.org/TR/WCAG22/#keyboard), [Dragging movements](https://www.w3.org/TR/WCAG22/#dragging-movements) | Add and remove a commit and a branch using a keyboard and a single-pointer interaction. Check that the same context chips appear as with dragging. |
+| Medium | Mobile appearance control | Escape used to hide the focused theme radio. Closing from the keyboard now returns focus to the trigger. [Focus order](https://www.w3.org/TR/WCAG22/#focus-order) | At phone width, open the switcher with Enter, move among options with arrows, and press Escape. The phone test checks that focus returns to the visible trigger. |
+| Medium | Graph ref labels and overlays | Axe measured some trace badges at 21.2 CSS pixels high. The direct trace controls now have a 24 CSS pixel minimum width and height. At other graph zoom levels, check spacing and whether the non-modal inspector or sticky labels can cover a focused control. [Target size](https://www.w3.org/TR/WCAG22/#target-size-minimum), [Focus not obscured](https://www.w3.org/TR/WCAG22/#focus-not-obscured-minimum) | Run the demo axe scan on phone and laptop, then Tab through the graph with an inspector open at minimum and maximum graph zoom. Increase spacing where needed. |
+
+The repo form has a visible label, associates invalid input with its error, and uses an alert when the error appears. The app shell offers a skip link, the graph and zoom controls have accessible names, and the global reduced-motion rule covers transitions. The graph’s programmatic scroll also observes the reduced-motion preference. Use the checks below when changing those paths.
+
+## Graph keyboard smoke test
+
+1. On `/`, Tab to the skip link and use it. Tab to the repo field, enter an invalid value and submit. Verify the field still has its name and the associated error is available. Correct the input and open a mocked repo.
+2. Tab to the graph. Use Up and Down to inspect commit rows. Page Up and Page Down move approximately one viewport at a time. Home and End jump to the first and last loaded rows. Enter inspects the active row.
+3. With focus on the graph, press Space to trace the active commit’s branch and Space again to clear the trace. Alternatively, Tab to a visible branch badge and activate it with Enter or Space. Tags are markers. Use Escape to clear the trace, selection, or long-press peek.
+4. Select a commit, scroll it out of the rendered window, and verify the listbox references only mounted options. Use Home to jump back into the window and then navigate to a different commit.
+5. Tab to the inspector’s close button and activate it. Focus returns to the graph. For the non-modal inspection surfaces, Tab can move back to graph controls. For the modal search, Escape returns focus to the opener and choosing a result moves focus to the graph.
+6. Use Tab to reach the Glance and zoom controls. Toggle Glance, zoom in, reset, and zoom out. Repeat with reduced motion enabled and ensure the focus indicator remains visible. At phone width, open the theme radio group and use arrows, Tab and Escape.
+
+Repeat on both themes. Run `bun run test:e2e tests/e2e/a11y.e2e.ts tests/e2e/repo-graph.e2e.ts tests/e2e/graph-navigation.e2e.ts` for the automated checks. For a manual follow-up, use VoiceOver on a phone and a desktop screen reader to check announcement of the current commit, merge cue, trace, validation error, and loading status.

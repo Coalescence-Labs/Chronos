@@ -72,3 +72,32 @@ test("the branch finder stays bounded with 1,500 active branches", async ({ page
   await expect(page.getByRole("dialog", { name: "Find an active branch" })).toBeHidden();
   await expect(page.getByRole("option", { selected: true })).toContainText("work 14");
 });
+
+test("the comparison picker searches all loaded refs and pages branch lineage", async ({ page, isMobile }) => {
+  test.skip(isMobile, "scale behaviour is viewport-independent; laptop covers it");
+  await page.route("**/api/repo**", (route) => {
+    if (new URL(route.request().url()).pathname !== "/api/repo") return route.fulfill({ json: { commits: [], nextPage: null } });
+    return route.fulfill({ json: {
+      repo: { owner: "acme", repo: "comparison", defaultBranch: "main" },
+      history: { commits, refs: [...refs, { name: "release/base", type: "branch", sha: "base" }] },
+      nextPage: null,
+    } });
+  });
+  await page.goto("/repo/acme/comparison");
+  await page.getByRole("button", { name: "Branches", exact: true }).click();
+  const panel = page.getByRole("complementary", { name: "Branches" });
+  await panel.getByRole("button", { name: "Compare with main", exact: true }).click();
+  const picker = page.getByRole("dialog", { name: "Comparison branch" });
+  const input = picker.getByRole("combobox");
+  await expect(picker.getByRole("option")).toHaveCount(100);
+  await input.fill("topic-1499");
+  await expect(picker.getByRole("option")).toHaveCount(1);
+  await expect(picker.getByRole("option").first()).toHaveText("pr/topic-1499");
+  await input.fill("release/base");
+  await input.press("Enter");
+  const rows = panel.getByRole("list", { name: "Lineage of release/base" });
+  await expect(rows.getByRole("listitem")).toHaveCount(100);
+  await panel.getByRole("button", { name: "Next", exact: true }).click();
+  await expect(rows.getByRole("listitem")).toHaveCount(100);
+  await expect(panel.getByRole("status")).toContainText("101–200");
+});

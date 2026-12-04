@@ -1,0 +1,207 @@
+.trigger,
+.close {
+  display: grid;
+  place-items: center;
+  min-width: var(--touch-target);
+  min-height: var(--touch-target);
+  padding: 0;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-full);
+  background: var(--bg-elevated);
+  color: var(--fg-muted);
+  cursor: pointer;
+  transition:
+    transform var(--duration-release) var(--ease-release),
+    box-shadow var(--duration-fast) var(--ease-out),
+    color var(--duration-fast) var(--ease-out);
+}
+
+.trigger:hover,
+.close:hover {
+  color: var(--fg);
+}
+
+.trigger:focus-visible,
+.close:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: 2px;
+}
+
+.dialog {
+  width: min(32rem, calc(100% - 2 * var(--space-4)));
+  max-width: none;
+  max-height: min(32rem, 76dvh);
+  margin: min(12dvh, var(--space-8)) auto auto;
+  padding: var(--space-4);
+  background: var(--glass-bg), var(--bg-elevated);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-3), var(--glass-highlight);
+  color: var(--fg);
+}
+
+.dialog[open] {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.dialog::backdrop {
+  background: color-mix(in srgb, var(--bg) 70%, transparent);
+}
+
+.header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.header h2 {
+  margin: 0;
+  font-size: var(--text-lg);
+  letter-spacing: var(--tracking-tight);
+}
+
+.finder {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-height: 0;
+}
+
+/* Docked: fill the panel body so the field stays put and the results scroll. */
+.finder.docked {
+  height: 100%;
+}
+
+.input {
+  flex-shrink: 0;
+  width: 100%;
+  min-height: var(--touch-target);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  background: var(--bg-raised);
+  color: var(--fg);
+  font: inherit;
+  font-size: var(--text-base);
+}
+
+/* The field opens focused with a caret; a border shift is enough (forced
+   colors keep the system ring). */
+.input:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: 2px;
+}
+
+@media (forced-colors: none) {
+  .input:focus-visible {
+    border-color: var(--fg-muted);
+    outline: none;
+  }
+}
+
+.input::placeholder {
+  color: var(--fg-muted);
+}
+
+.results {
+  flex: 1 1 auto;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  list-style: none;
+}
+
+.result {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--touch-target);
+  padding: var(--space-2) var(--space-3);
+  border-inline-start: 2px solid transparent;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  transition:
+    transform var(--duration-release) var(--ease-release),
+    box-shadow var(--duration-fast) var(--ease-out),
+    background-color var(--duration-fast) var(--ease-out);
+}
+
+.result[aria-selected="true"] {
+  background: var(--accent-soft);
+  border-inline-start-color: var(--accent);
+}
+
+.result:hover {
+  background-color: var(--accent-soft);
+}
+
+.result[aria-disabled="true"] {
+  color: var(--fg-muted);
+  cursor: default;
+}
+
+.trigger:active,
+.close:active,
+.result:active:not([aria-disabled="true"]) {
+  transform: scale(var(--press-scale));
+  box-shadow: var(--press-inset), inset 0 0 0 999px var(--press-shade);
+  transition:
+    transform var(--duration-press) var(--ease-press),
+    box-shadow var(--duration-press) var(--ease-press),
+    background-color var(--duration-fast) var(--ease-out),
+    color var(--duration-fast) var(--ease-out);
+}
+
+.trigger:active,
+.close:active {
+  transform: scale(var(--press-scale-compact));
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .trigger:active,
+  .close:active,
+  .result:active:not([aria-disabled="true"]) {
+    transform: none;
+  }
+}
+
+.resultText {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.label,
+.detail {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.label {
+  font-size: var(--text-sm);
+  font-weight: 650;
+}
+
+.kind,
+.detail,
+.empty {
+  color: var(--fg-muted);
+  font-size: var(--text-xs);
+}
+
+.kind {
+  text-transform: capitalize;
+}
+
+.empty {
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+}

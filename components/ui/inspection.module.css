@@ -42,11 +42,29 @@
   color: var(--fg-muted);
   font-size: var(--text-lg);
   cursor: pointer;
-  transition: color var(--duration-fast) var(--ease-out);
+  transition:
+    transform var(--duration-release) var(--ease-release),
+    box-shadow var(--duration-fast) var(--ease-out),
+    color var(--duration-fast) var(--ease-out);
 }
 
 .close:hover {
   color: var(--fg);
+}
+
+.close:active {
+  transform: scale(var(--press-scale-compact));
+  box-shadow: var(--press-inset), inset 0 0 0 999px var(--press-shade);
+  transition:
+    transform var(--duration-press) var(--ease-press),
+    box-shadow var(--duration-press) var(--ease-press),
+    color var(--duration-fast) var(--ease-out);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .close:active {
+    transform: none;
+  }
 }
 
 .body {

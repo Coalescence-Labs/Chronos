@@ -29,6 +29,12 @@ export interface BranchLine {
   lane: number;
 }
 
+export interface GraphTraceTarget {
+  kind: "branch" | "tag";
+  tipSha: string;
+  name: string;
+}
+
 const MERGE_NAME_PATTERNS: RegExp[] = [
   /^Merge branch '([^']+)'/,
   /^Merge remote-tracking branch '(?:origin\/)?([^']+)'/,
@@ -47,6 +53,22 @@ export function mergedBranchName(message: string): string | undefined {
     return raw;
   }
   return undefined;
+}
+
+export function resolveBranchTarget(history: RepoHistory, name: string, tipSha?: string): GraphTraceTarget | undefined {
+  const folded = name.toLowerCase();
+  const matches = history.refs.filter((ref) => ref.type === "branch" && ref.name.toLowerCase() === folded);
+  const ref = matches.find((candidate) => candidate.name === name) ?? (matches.length === 1 ? matches[0] : undefined);
+  const prefix = tipSha?.toLowerCase();
+  if (ref && (!prefix || ref.sha.toLowerCase().startsWith(prefix))) {
+    return { kind: "branch", name: ref.name, tipSha: ref.sha };
+  }
+  if (prefix) {
+    const merge = history.commits.find((commit) =>
+      commit.parents[1]?.toLowerCase().startsWith(prefix) && mergedBranchName(commit.message) === name,
+    );
+    if (merge) return { kind: "branch", name, tipSha: merge.parents[1]! };
+  }
 }
 
 /** Stable claim/display priority: trunk → staging → everything else. */

@@ -12,6 +12,7 @@ import {
   refreshRepoHistory,
 } from "@/lib/ingest";
 import type { IngestInterruption, IngestResult } from "@/lib/ingest";
+import type { ExactCounts } from "@/lib/ingest/counts";
 import { GraphExplorer } from "./GraphExplorer";
 import styles from "./repo.module.css";
 
@@ -42,6 +43,10 @@ interface LoadedState {
   interrupted?: IngestInterruption;
   /** Signed in with a saved GitHub installation but no usable credential. */
   githubReconnectRequired?: boolean;
+  /** Exact ahead/behind counts on demand (activity-first loading, COA-813). */
+  counts?: ExactCounts;
+  /** Branches were chosen by recent activity rather than the alphabetical page. */
+  activityDiscovery?: boolean;
 }
 
 interface FailedState {
@@ -105,6 +110,7 @@ export function RepoScreen({ owner, repo }: RepoScreenProps) {
       complete: true,
       ...(result.interrupted ? { interrupted: result.interrupted } : {}),
       ...(result.githubReconnectRequired ? { githubReconnectRequired: true } : {}),
+      ...(result.counts ? { counts: result.counts, activityDiscovery: result.activityDiscovery } : {}),
     });
   }, [requestKey]);
 
@@ -122,7 +128,7 @@ export function RepoScreen({ owner, repo }: RepoScreenProps) {
 
     fetchPublicRepoHistory(`${owner}/${repo}`, {
       signal: controller.signal,
-      onProgress: (h, { defaultBranch, private: repoPrivate, referencesTruncated, githubReconnectRequired }) => {
+      onProgress: (h, { defaultBranch, private: repoPrivate, referencesTruncated, githubReconnectRequired, counts, activityDiscovery }) => {
         if (!cancelled) {
           historyRef.current = h;
           setLoaded({
@@ -133,6 +139,7 @@ export function RepoScreen({ owner, repo }: RepoScreenProps) {
             truncated: false,
             referencesTruncated,
             githubReconnectRequired,
+            ...(counts ? { counts, activityDiscovery } : {}),
             hasMore: false,
             complete: false,
           });
@@ -308,6 +315,8 @@ export function RepoScreen({ owner, repo }: RepoScreenProps) {
       owner={owner}
       repo={repo}
       defaultBranch={defaultBranch}
+      referencesTruncated={loaded?.referencesTruncated}
+      counts={loaded?.counts}
       repoPrivate={repoPrivate}
       onNearEnd={handleNearEnd}
       onRefresh={handleRefresh}
@@ -324,7 +333,9 @@ export function RepoScreen({ owner, repo }: RepoScreenProps) {
             loaded.truncated &&
             " · showing the most recent pages of a longer history"}
           {refreshing && " · refreshing…"}
-          {loaded?.referencesTruncated && " · showing the first 100 branches and 100 tags"}
+          {loaded?.referencesTruncated && (loaded.activityDiscovery
+            ? " · showing recently active branches"
+            : " · showing the first 100 branches and 100 tags")}
           {interrupted && (
             <>
               {" · "}

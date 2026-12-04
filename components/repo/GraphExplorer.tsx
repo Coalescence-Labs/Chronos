@@ -1,19 +1,20 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { GraphView } from "@/components/graph/GraphView";
 import { CopyButton } from "@/components/ui/CopyButton";
 import { InspectionSurface } from "@/components/ui/InspectionSurface";
 import { layoutMsBucket, sizeBucket, track } from "@/lib/analytics";
 import type { SizeBucket } from "@/lib/analytics";
-import { attributeBranches, canApplyGlance, DEFAULT_MAX_LANES, layoutGraph } from "@/lib/graph";
-import type { AgentBranchFocus } from "@/lib/agent/chat-context";
+import { canApplyGlance, DEFAULT_MAX_LANES, layoutGraph } from "@/lib/graph";
 import {
   toggleAgentShaHighlight,
   toggleAgentTipHighlight,
 } from "@/lib/agent/gen-ui";
 import type { Capsule, GlanceResult, RepoHistory } from "@/lib/graph";
+import { resolveBranchTarget, type GraphTraceTarget } from "@/lib/graph/lines";
+import type { GraphSearchTarget } from "@/lib/graph/search";
 import type { GlanceWorkerClient } from "./glance-worker-client";
 import { AgentMark } from "@/components/agent/AgentMark";
 import { RepoAgentChrome } from "@/components/agent/RepoAgentChrome";
@@ -21,6 +22,9 @@ import {
   AGENT_PRIVATE_CONTROL_LABEL,
   AGENT_PRIVATE_UI_HINT,
 } from "@/lib/agent/public-repo-copy";
+import type { ExactCounts } from "@/lib/ingest/counts";
+import { BranchStatusList } from "./BranchStatusList";
+import { GraphSearch, GraphSearchFinder, SEARCH_LABEL, type GraphSearchDock } from "./GraphSearch";
 import styles from "./repo.module.css";
 
 /**
@@ -35,6 +39,8 @@ import styles from "./repo.module.css";
 
 const PHONE_MAX_LANES = 8;
 const PHONE_BREAKPOINT = 700;
+/** Below this width the inspection surface is a sheet, so search opens as a modal. */
+const SHEET_QUERY = "(max-width: 879px)";
 
 const NO_CAPSULES: Map<string, Capsule> = new Map();
 
@@ -53,6 +59,10 @@ export interface GraphExplorerProps {
   repo: string;
   /** GitHub/API default branch when known (COA-211); Glance falls back to heuristic. */
   defaultBranch?: string;
+  /** The source has refs beyond the ones in history. */
+  referencesTruncated?: boolean;
+  /** Exact ahead/behind counts on demand (COA-813); absent on the classic loader and /demo. */
+  counts?: ExactCounts;
   /** When true, Agent skips starters/chat (public-only beta). */
   repoPrivate?: boolean;
   status?: ReactNode;
@@ -68,6 +78,8 @@ export function GraphExplorer({
   owner,
   repo,
   defaultBranch,
+  referencesTruncated,
+  counts,
   repoPrivate = false,
   status,
   onNearEnd,
@@ -75,7 +87,21 @@ export function GraphExplorer({
   refreshing = false,
 }: GraphExplorerProps) {
   const [selectedSha, setSelectedSha] = useState<string | null>(null);
-  const [tracedTip, setTracedTip] = useState<string | null>(null);
+  const [trace, setTrace] = useState<GraphTraceTarget | null>(null);
+  const [jumpTarget, setJumpTarget] = useState<{ sha: string; sequence: number; focus: boolean }>();
+  const jumpSequence = useRef(0);
+  const [panel, setPanel] = useState<"branches" | "search" | null>(null);
+  const branchesOpen = panel === "branches";
+  const searchOpen = panel === "search";
+  const panelId = useId();
+  const branchesButtonRef = useRef<HTMLButtonElement>(null);
+  const searchButtonRef = useRef<HTMLButtonElement>(null);
+  const searchInputRef = useRef<HTMLInputElement>(null);
+  const searchReturnRef = useRef<HTMLElement | null>(null);
+  const graphRef = useRef<HTMLDivElement>(null);
+  const attachGraph = useCallback((element: HTMLDivElement | null) => {
+    graphRef.current = element;
+  }, []);
   const [lensShas, setLensShas] = useState<string[]>([]);
   const [desktopAgentOpen, setDesktopAgentOpen] = useState(false);
   const [glance, setGlance] = useState(false);
@@ -164,18 +190,12 @@ export function GraphExplorer({
   const [seenRepoKey, setSeenRepoKey] = useState(repoKey);
   if (seenRepoKey !== repoKey) {
     setSeenRepoKey(repoKey);
-    setTracedTip(null);
+    setSelectedSha(null);
+    setTrace(null);
     setLensShas([]);
+    setJumpTarget(undefined);
+    setPanel(null);
   }
-
-  const focusedBranch = useMemo((): AgentBranchFocus | null => {
-    if (!tracedTip) return null;
-    // Same attribution as the graph (default branch claims shared history
-    // first), so "focused" names the branch the user actually sees traced.
-    const { lineBySha } = attributeBranches(view, layout, defaultBranch);
-    const line = lineBySha.get(tracedTip);
-    return line ? { name: line.name, tipSha: line.tipSha } : null;
-  }, [tracedTip, view, layout, defaultBranch]);
 
   // Layout cost (COA-98): report once per size bucket reached this mount — as a
   // live repo streams in (100 → 2k → …) we capture cost at each scale, and for
@@ -196,9 +216,42 @@ export function GraphExplorer({
   }, [view, maxLanes]);
 
   const selected = useMemo(
-    () => (selectedSha ? view.commits.find((c) => c.sha === selectedSha) : undefined),
-    [view, selectedSha],
+    () => selectedSha && view.commits.some((commit) => commit.sha === selectedSha)
+      ? history.commits.find((commit) => commit.sha === selectedSha)
+      : undefined,
+    [history, view, selectedSha],
   );
+
+  const selectFromGraph = useCallback((sha: string | null) => {
+    setSelectedSha(sha);
+    if (sha) setPanel(null);
+  }, []);
+
+  const closeSearch = useCallback(() => {
+    setPanel(null);
+    const target = searchReturnRef.current?.isConnected ? searchReturnRef.current : searchButtonRef.current;
+    target?.focus({ preventScroll: true });
+    searchReturnRef.current = null;
+  }, []);
+
+  // Laptop: search docks in the inspection column, like Branches. Phones
+  // keep the modal, where the sheet would leave too little room.
+  const searchDock = useMemo<GraphSearchDock>(() => ({
+    open: searchOpen,
+    panelId,
+    show: (initiator) => {
+      if (window.matchMedia(SHEET_QUERY).matches) return false;
+      if (searchOpen) {
+        searchInputRef.current?.focus();
+        return true;
+      }
+      searchReturnRef.current = initiator;
+      setSelectedSha(null);
+      setPanel("search");
+      return true;
+    },
+    hide: closeSearch,
+  }), [searchOpen, panelId, closeSearch]);
   const selectedRefs = useMemo(
     () =>
       selectedSha
@@ -206,6 +259,17 @@ export function GraphExplorer({
         : [],
     [view, selectedSha],
   );
+
+  const jumpToGraph = (target: GraphSearchTarget, focus: boolean) => {
+    const { sha, kind } = target;
+    if (glance && (busy || !layout.placements.some((placed) => placed.sha === sha))) {
+      setGlance(false);
+    }
+    setSelectedSha(kind === "branch" ? null : sha);
+    setTrace(target.kind === "commit" ? null : { kind: target.kind, tipSha: sha, name: target.name });
+    setLensShas([]);
+    setJumpTarget({ sha, sequence: ++jumpSequence.current, focus });
+  };
 
   return (
     <RepoAgentChrome
@@ -215,7 +279,7 @@ export function GraphExplorer({
       defaultBranch={defaultBranch}
       repoPrivate={repoPrivate}
       selectedSha={selectedSha}
-      focusedBranch={focusedBranch}
+      focusedBranch={trace?.kind === "branch" ? { name: trace.name, tipSha: trace.tipSha } : null}
       desktopOpen={repoPrivate ? false : desktopAgentOpen}
       onDesktopOpenChange={(open) => {
         if (repoPrivate) return;
@@ -225,27 +289,22 @@ export function GraphExplorer({
         setLensShas(lens?.shas ?? []);
         // Sync with existing focus when the answer names a single grounded branch tip.
         if (lens?.branches.length === 1) {
-          const name = lens.branches[0]!;
-          const ref = view.refs.find(
-            (r) => r.type === "branch" && r.name.toLowerCase() === name.toLowerCase(),
-          );
-          if (ref) setTracedTip(ref.sha);
+          const branch = resolveBranchTarget(history, lens.branches[0]!);
+          if (branch) setTrace(branch);
         }
       }}
       onCommitActivate={(sha) => {
         const next = toggleAgentShaHighlight(selectedSha, sha);
-        setSelectedSha(next);
+        selectFromGraph(next);
         // Click-driven highlight: second click clears soft lens too.
         setLensShas(next ? [next] : []);
       }}
       onBranchActivate={(name, tipSha) => {
-        const resolved =
-          tipSha ??
-          view.refs.find((r) => r.type === "branch" && r.name.toLowerCase() === name.toLowerCase())
-            ?.sha;
-        if (!resolved) return;
-        const next = toggleAgentTipHighlight(tracedTip, resolved);
-        setTracedTip(next);
+        const branch = resolveBranchTarget(history, name, tipSha);
+        if (!branch) return;
+        const activeTip = trace?.kind === "branch" && trace.name === branch.name ? trace.tipSha : null;
+        const next = toggleAgentTipHighlight(activeTip, branch.tipSha);
+        setTrace(next ? branch : null);
         setLensShas(next ? [next] : []);
       }}
     >
@@ -307,6 +366,30 @@ export function GraphExplorer({
           >
             Glance
           </button>
+          <button
+            ref={branchesButtonRef}
+            type="button"
+            className={styles.branchesButton}
+            aria-expanded={branchesOpen}
+            aria-controls={panelId}
+            onClick={() => {
+              setSelectedSha(null);
+              setPanel((open) => open === "branches" ? null : "branches");
+            }}
+          >
+            Branches
+          </button>
+          <GraphSearch
+            key={repoKey}
+            history={history}
+            className={styles.refreshButton}
+            dock={searchDock}
+            triggerRef={searchButtonRef}
+            onJump={(target) => {
+              setPanel(null);
+              jumpToGraph(target, true);
+            }}
+          />
           {onRefresh && (
             <button
               type="button"
@@ -323,25 +406,63 @@ export function GraphExplorer({
         </div>
       </header>
       <GraphView
+        graphRef={attachGraph}
         history={view}
         layout={layout}
         capsules={capsules}
         reflowing={reflowing}
         selectedSha={selectedSha}
-        onSelect={setSelectedSha}
-        tracedTip={tracedTip}
-        onTracedTipChange={setTracedTip}
+        onSelect={selectFromGraph}
+        trace={trace}
+        onTraceChange={setTrace}
         lensShas={lensShas}
         onNearEnd={onNearEnd}
         defaultBranch={defaultBranch}
+        jumpTarget={jumpTarget}
         aside={
           <InspectionSurface
             docked
-            open={selected !== undefined}
-            onClose={() => setSelectedSha(null)}
-            title={selected ? `Commit ${selected.sha.slice(0, 7)}` : "Commit"}
+            id={panelId}
+            open={panel !== null || selected !== undefined}
+            focusOnOpen={branchesOpen}
+            closeLabel={branchesOpen ? "Close branches" : searchOpen ? "Close search" : undefined}
+            onClose={() => {
+              if (searchOpen) {
+                closeSearch();
+              } else if (branchesOpen) {
+                setPanel(null);
+                branchesButtonRef.current?.focus();
+              } else {
+                setSelectedSha(null);
+                graphRef.current?.focus({ preventScroll: true });
+              }
+            }}
+            title={branchesOpen ? "Branches" : searchOpen ? SEARCH_LABEL : selected ? `Commit ${selected.sha.slice(0, 7)}` : "Commit"}
           >
-            {selected && (
+            {searchOpen ? (
+              <GraphSearchFinder
+                key={repoKey}
+                docked
+                history={history}
+                inputRef={searchInputRef}
+                onJump={(target) => {
+                  setPanel(null);
+                  jumpToGraph(target, true);
+                }}
+              />
+            ) : branchesOpen ? (
+              <BranchStatusList
+                history={history}
+                defaultBranch={defaultBranch}
+                coverageIncomplete={referencesTruncated}
+                counts={counts}
+                onJump={(sha, name) => {
+                  const sheet = window.matchMedia(SHEET_QUERY).matches;
+                  if (sheet) setPanel(null);
+                  jumpToGraph({ sha, kind: "branch", name }, sheet);
+                }}
+              />
+            ) : selected && (
               <dl className={styles.details}>
                 <dt>Message</dt>
                 <dd>{selected.message}</dd>
