@@ -110,7 +110,7 @@ test("keyboard: arrows drive selection, Escape clears", async ({ page, isMobile 
 });
 
 test("inspector opens GitHub refs in a new tab (COA-843)", async ({ page, context, isMobile }) => {
-  const name = "release/v1#final+rc";
+  const name = "r/v1#+";
   await page.route("**/api/repo?**", (route) => route.fulfill({
     json: {
       ...repoResponse,
@@ -118,27 +118,27 @@ test("inspector opens GitHub refs in a new tab (COA-843)", async ({ page, contex
         ...repoResponse.history,
         refs: [
           ...repoResponse.history.refs,
-          { name, type: "branch", sha: "c5" },
-          { name, type: "tag", sha: "c5" },
+          { name, type: "branch", sha: "c4" },
+          { name, type: "tag", sha: "c4" },
         ],
       },
     },
   }));
 
   const base = "https://github.com/acme/widgets/tree/";
-  const branchUrl = `${base}refs%2Fheads%2Frelease%2Fv1%23final%2Brc`;
-  const tagUrl = `${base}refs%2Ftags%2Frelease%2Fv1%23final%2Brc`;
+  const branchUrl = `${base}refs%2Fheads%2Fr%2Fv1%23%2B`;
+  const tagUrl = `${base}refs%2Ftags%2Fr%2Fv1%23%2B`;
   await context.route("https://github.com/acme/widgets/tree/**", (route) => {
     expect(route.request().headers()).not.toHaveProperty("referer");
     return route.fulfill({ body: "GitHub ref" });
   });
 
   await page.goto("/repo/acme/widgets");
-  const message = page.getByText("Merge feature into main", { exact: true });
+  const message = page.getByText("Tighten input validation", { exact: true });
   if (isMobile) await message.tap();
   else await message.click();
 
-  const inspector = page.getByRole("complementary", { name: /Commit c5/ });
+  const inspector = page.getByRole("complementary", { name: /Commit c4/ });
   const branch = inspector.getByRole("link", { name: `${name} (branch) on GitHub, opens in a new tab` });
   const tag = inspector.getByRole("link", { name: `${name} (tag) on GitHub, opens in a new tab` });
   await expect(branch).toHaveAttribute("href", branchUrl);
