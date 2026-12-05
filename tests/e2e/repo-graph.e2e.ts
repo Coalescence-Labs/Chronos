@@ -543,17 +543,44 @@ test("an empty repository shows the empty state, not an error", async ({ page })
   await expect(page.getByRole("listbox")).toHaveCount(0); // no graph, no error
 });
 
-test("upstream errors surface as a designed error state with retry", async ({ page }) => {
+test("a mistyped repository can be retried and corrected from the error (COA-846)", async ({ page }) => {
+  let failedRequests = 0;
   await page.unroute("**/api/repo**");
-  await page.route("**/api/repo**", (route) =>
-    route.fulfill({
+  await page.route("**/api/repo**", (route) => {
+    const url = new URL(route.request().url());
+    if (url.pathname !== "/api/repo") return route.fulfill({ json: { commits: [], nextPage: null } });
+    if (url.searchParams.get("repo") === "acme/widgets") return route.fulfill({ json: repoResponse });
+    failedRequests++;
+    return route.fulfill({
       status: 404,
       json: { error: { code: "not-found", message: "That repository doesn't exist or is private." } },
-    }),
-  );
-  await page.goto("/repo/acme/missing");
+    });
+  });
+  await page.goto("/");
+  await page.getByLabel("Public GitHub repository").fill("https://github.com/acme/widgetz");
+  await page.getByRole("button", { name: "Visualize" }).click();
+
   const alert = page.getByRole("alert").filter({ hasText: /repository/ });
   await expect(alert).toContainText("Couldn't load that repository");
   await expect(alert).toContainText("doesn't exist or is private");
-  await expect(page.getByRole("button", { name: "Try again" })).toBeVisible();
+  const address = page.getByLabel("GitHub repository", { exact: true });
+  await expect(address).toHaveValue("acme/widgetz");
+
+  await page.getByRole("button", { name: "Try again" }).click();
+  await expect.poll(() => failedRequests).toBe(2);
+  await expect(address).toHaveValue("acme/widgetz");
+
+  const open = page.getByRole("button", { name: "Open repository" });
+  await address.fill("not a repo");
+  await open.click();
+  await expect(address).toHaveAttribute("aria-invalid", "true");
+  await expect(page).toHaveURL(/\/repo\/acme\/widgetz$/);
+  expect(failedRequests).toBe(2);
+
+  await address.fill("acme/widgets");
+  await open.click();
+  await expect(page).toHaveURL(/\/repo\/acme\/widgets$/);
+  await expect(graphOf(page)).toBeVisible();
+  await page.goBack();
+  await expect(page).toHaveURL("/");
 });

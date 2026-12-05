@@ -1,9 +1,13 @@
-.state {
+.state,
+.errorMessage {
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: center;
   gap: var(--space-3);
+}
+
+.state {
+  justify-content: safe center;
   padding: var(--space-7) var(--space-5);
   text-align: center;
 }

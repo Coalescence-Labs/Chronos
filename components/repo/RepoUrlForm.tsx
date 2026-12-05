@@ -16,9 +16,16 @@ import styles from "./url-form.module.css";
  * inline before repo navigation or ingestion.
  */
 
-export function RepoUrlForm() {
+interface RepoUrlFormProps {
+  recovery?: { initialValue: string; onRetry: () => void };
+}
+
+export function RepoUrlForm({ recovery }: RepoUrlFormProps) {
   const router = useRouter();
-  const [value, setValue] = useState("");
+  const recovering = recovery !== undefined;
+  const inputId = recovering ? "repo-url-recovery" : "repo-url";
+  const errorId = `${inputId}-error`;
+  const [value, setValue] = useState(recovery?.initialValue ?? "");
   const [error, setError] = useState<string | null>(null);
   const prefetched = useRef<{ path: string; expiresAt: number } | null>(null);
   const hoverTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -36,14 +43,16 @@ export function RepoUrlForm() {
   };
 
   useEffect(() => {
+    if (recovering) return;
     router.prefetch("/demo", { kind: PrefetchKind.FULL });
     warmRepoCode();
     return () => {
       if (hoverTimer.current !== null) clearTimeout(hoverTimer.current);
     };
-  }, [router, warmRepoCode]);
+  }, [recovering, router, warmRepoCode]);
 
   const prefetchRepo = (input: string) => {
+    if (recovering) return;
     try {
       const { owner, repo } = parseRepoInput(input);
       warmRepoCode();
@@ -62,9 +71,15 @@ export function RepoUrlForm() {
     try {
       const { owner, repo } = parseRepoInput(value);
       setError(null);
+      const path = `/repo/${owner}/${repo}`;
+      if (recovery) {
+        if (`${owner}/${repo}` === recovery.initialValue) recovery.onRetry();
+        else router.replace(path);
+        return;
+      }
       // Source enum only — never the owner/repo the user typed (PRIVACY.md).
       track({ name: "repo_submitted", props: { source: "url" } });
-      router.push(`/repo/${owner}/${repo}`);
+      router.push(path);
     } catch (cause) {
       setError(
         cause instanceof IngestError
@@ -76,12 +91,12 @@ export function RepoUrlForm() {
 
   return (
     <form className={styles.form} onSubmit={submit} noValidate>
-      <label className={styles.label} htmlFor="repo-url">
-        Public GitHub repository
+      <label className={styles.label} htmlFor={inputId}>
+        {recovering ? "GitHub repository" : "Public GitHub repository"}
       </label>
       <div className={styles.controls}>
         <input
-          id="repo-url"
+          id={inputId}
           className={styles.input}
           type="text"
           inputMode="url"
@@ -89,7 +104,7 @@ export function RepoUrlForm() {
           autoCapitalize="none"
           spellCheck={false}
           placeholder="github.com/owner/repo"
-          onFocus={warmRepoCode}
+          onFocus={recovering ? undefined : warmRepoCode}
           value={value}
           onChange={(event) => {
             cancelHover();
@@ -103,7 +118,7 @@ export function RepoUrlForm() {
             prefetchRepo(value.slice(0, input.selectionStart ?? 0) + pasted + value.slice(input.selectionEnd ?? value.length));
           }}
           aria-invalid={error !== null}
-          aria-describedby={error ? "repo-url-error" : undefined}
+          aria-describedby={error ? errorId : undefined}
         />
         <Button
           type="submit"
@@ -111,17 +126,18 @@ export function RepoUrlForm() {
             if (event.currentTarget.matches(":focus-visible")) prefetchRepo(value);
           }}
           onPointerEnter={() => {
+            if (recovering) return;
             cancelHover();
             hoverTimer.current = setTimeout(() => prefetchRepo(value), 150);
           }}
           onPointerLeave={cancelHover}
           onPointerDown={cancelHover}
         >
-          Visualize
+          {recovering ? "Open repository" : "Visualize"}
         </Button>
       </div>
       {error && (
-        <p id="repo-url-error" className={styles.error} role="alert">
+        <p id={errorId} className={styles.error} role="alert">
           {error}
         </p>
       )}
