@@ -68,6 +68,7 @@ export function EmptyState({ title, hint, action, fill }: EmptyStateProps) {
 export interface ErrorStateProps {
   title?: string;
   message: string;
+  action?: ReactNode;
   /**
    * When the BFF reports a GitHub rate-limit reset (COA-210), show calm
    * wait-time guidance under the message. Omit when the server sent none.
@@ -82,6 +83,7 @@ export interface ErrorStateProps {
 export function ErrorState({
   title = "Something went wrong",
   message,
+  action,
   retryAfterSeconds,
   onRetry,
   retryLabel = "Try again",
@@ -93,11 +95,14 @@ export function ErrorState({
       : null;
 
   return (
-    <div className={`${styles.state}${fill ? ` ${styles.fill}` : ""}`} role="alert">
-      <GraphGlyph className={styles.errorGlyph} />
-      <h2 className={styles.title}>{title}</h2>
-      <p className={styles.detail}>{message}</p>
-      {waitCopy && <p className={styles.detail}>{waitCopy}</p>}
+    <div className={`${styles.state}${fill ? ` ${styles.fill}` : ""}`}>
+      <div className={styles.errorMessage} role="alert">
+        <GraphGlyph className={styles.errorGlyph} />
+        <h2 className={styles.title}>{title}</h2>
+        <p className={styles.detail}>{message}</p>
+        {waitCopy && <p className={styles.detail}>{waitCopy}</p>}
+      </div>
+      {action}
       {onRetry && (
         <Button variant="ghost" className={styles.retry} onClick={onRetry}>
           {retryLabel}

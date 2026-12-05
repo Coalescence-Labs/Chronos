@@ -14,6 +14,7 @@ import {
 import type { IngestInterruption, IngestResult } from "@/lib/ingest";
 import type { ExactCounts } from "@/lib/ingest/counts";
 import { GraphExplorer } from "./GraphExplorer";
+import { RepoUrlForm } from "./RepoUrlForm";
 import styles from "./repo.module.css";
 
 /**
@@ -284,6 +285,8 @@ export function RepoScreen({ owner, repo }: RepoScreenProps) {
   )}`;
 
   if (error) {
+    const address = `${owner}/${repo}`;
+    const retry = () => setAttempt((n) => n + 1);
     const retryAfterSeconds =
       error instanceof IngestError ? error.retryAfterSeconds : undefined;
     return (
@@ -292,7 +295,8 @@ export function RepoScreen({ owner, repo }: RepoScreenProps) {
         title="Couldn't load that repository"
         message={error.message}
         retryAfterSeconds={retryAfterSeconds}
-        onRetry={() => setAttempt((n) => n + 1)}
+        action={<RepoUrlForm key={address} recovery={{ initialValue: address, onRetry: retry }} />}
+        onRetry={retry}
       />
     );
   }
