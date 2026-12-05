@@ -87,6 +87,14 @@ stored in this browser's `localStorage` (`chronos:repos:v1`) and nowhere else.
 5. **Consent surface:** visible "Clear recents" and pin controls on the list itself;
    this section; the public [PRIVACY.md](../PRIVACY.md).
 
+## Opening a ref on GitHub
+
+Clicking a branch or tag in the commit inspector opens `github.com` in a new
+tab. The destination URL contains only the repository owner, repository name,
+and full ref name. The link does not prefetch or send a referrer, and the
+browser uses its own GitHub session for private repos. GitHub handles ordinary
+visit data under its [privacy statement](https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement).
+
 ## Route preparation and browser-local Glance
 
 The owner approved intent-based route preparation and a browser-local Glance

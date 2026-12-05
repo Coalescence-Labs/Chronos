@@ -19,7 +19,9 @@ test("the demo repo renders and inspects without any network", async ({ page, is
   const message = page.getByText("Release v0.3.0", { exact: true });
   if (isMobile) await message.tap();
   else await message.click();
-  await expect(page.getByRole("complementary", { name: /Commit/ })).toContainText("v0.3.0");
+  const inspector = page.getByRole("complementary", { name: /Commit/ });
+  await expect(inspector).toContainText("v0.3.0");
+  await expect(inspector.getByRole("link")).toHaveCount(0);
 
   expect(apiCalls).toBe(0);
 });

@@ -318,6 +318,7 @@ export function RepoScreen({ owner, repo }: RepoScreenProps) {
       history={history}
       owner={owner}
       repo={repo}
+      linkGitHubRefs
       defaultBranch={defaultBranch}
       referencesTruncated={loaded?.referencesTruncated}
       counts={loaded?.counts}
@@ -336,7 +337,6 @@ export function RepoScreen({ owner, repo }: RepoScreenProps) {
             !loaded.hasMore &&
             loaded.truncated &&
             " · showing the most recent pages of a longer history"}
-          {refreshing && " · refreshing…"}
           {loaded?.referencesTruncated && (loaded.activityDiscovery
             ? " · showing recently active branches"
             : " · showing the first 100 branches and 100 tags")}
