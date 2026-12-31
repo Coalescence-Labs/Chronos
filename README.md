@@ -3,7 +3,7 @@
 **See your git history at a glance.** Chronos is a hosted, read-only git branch-graph visualizer. Paste a public GitHub repo URL and see who branched from where, what merged, and what is still open — on laptop or phone, with no install.
 
 **Live app:** [chronos.coalescencelabs.app](https://chronos.coalescencelabs.app)  
-**Demo** (synthetic history, nothing fetched): [chronos.coalescencelabs.app/demo](https://chronos.coalescencelabs.app/demo)
+**Demo:** [chronos.coalescencelabs.app/demo](https://chronos.coalescencelabs.app/demo)
 
 > Status: public beta. The graph, public-repo paste, optional accounts, GitHub App connect, and opt-in Graph Q&A are live. GitHub is the only forge. Chronos visualizes history; it does not commit, rebase, or host repos.
 
@@ -20,7 +20,7 @@ Inspired by the best parts of Bitbucket's branch graph — and willing to fix th
 ## What it does today
 
 - **Paste a public GitHub URL** — no account required. History is fetched only after you submit.
-- **Try the demo** — a synthetic repo with no network and no rate limits.
+- **Try the demo** — a synthetic repo with no network.
 - **Works on phone and laptop** — installable PWA, first-class on both.
 - **Inspect without leaving the graph** — select a commit, trace a branch, search history, follow refs to GitHub.
 - **Optional account** — email, GitHub, or Google via WorkOS. Sign-in is identity only.
