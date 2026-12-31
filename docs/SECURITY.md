@@ -22,14 +22,20 @@ GitHub input, and is excluded from production installs. The exception cannot
 suppress a production finding. Update or replace that toolchain dependency before
 expiry; do not broaden the exception to other packages or advisories.
 
-`package.json` overrides `minimatch` to `^11.0.3`. Only 11.0.1 and later patch
-[GHSA-g3hv-75wg-m249](https://github.com/advisories/GHSA-g3hv-75wg-m249), and the lint
-toolchain still declares `^3` and `^10`. It is development-only: it processes trusted
-repository lint globs and is excluded from production installs. Version 11 has no
-callable default export, so `eslint-plugin-import`, `eslint-plugin-react` and
-`eslint-plugin-jsx-a11y` rules that use `minimatch` crash with "is not a function" when
-configured with glob options, such as `pathGroups` on `import/order`. None are active
-today. Remove the override once the toolchain accepts version 11.
+`package.json` overrides `minimatch` to `^11.0.31` and `js-yaml` to `^4.3.3`.
+`minimatch` 11.0.31 patches the December 2026 advisory set, including
+[GHSA-p9q2-3w37-w9wr](https://github.com/advisories/GHSA-p9q2-3w37-w9wr) and
+[GHSA-69rp-mmxg-f33g](https://github.com/advisories/GHSA-69rp-mmxg-f33g);
+`js-yaml` 4.3.3 patches
+[GHSA-2xrw-5p2q-h55j](https://github.com/advisories/GHSA-2xrw-5p2q-h55j).
+The lint toolchain still declares older `minimatch` ranges (`^3` and `^10`).
+Both overrides are development-only: they process trusted repository lint globs
+and ESLint config, and they are excluded from production installs. Version 11 has
+no callable default export, so `eslint-plugin-import`, `eslint-plugin-react` and
+`eslint-plugin-jsx-a11y` rules that use `minimatch` crash with "is not a function"
+when configured with glob options, such as `pathGroups` on `import/order`. None
+are active today. Remove each override once the toolchain accepts the patched
+version on its own.
 
 ## Deployment verification
 
